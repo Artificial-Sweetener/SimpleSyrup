@@ -18,6 +18,13 @@ export interface GeneralSettingsContext {
   refreshModelChoices(): Promise<void>;
 }
 
+/**
+ * Register the downloadable-models toggle backed by SimpleSyrup's settings file.
+ *
+ * Only a user change saves the backend setting and refreshes loader choices,
+ * which also refreshes external LLM models; registration and re-assertions of
+ * the saved value leave the backend, node definitions and provider untouched.
+ */
 export function registerDownloadableModelsSetting(
   app: ComfyApp,
   context: GeneralSettingsContext,
@@ -29,8 +36,13 @@ export function registerDownloadableModelsSetting(
     type: "boolean",
     defaultValue: context.getSettings().show_downloadable_models,
     tooltip: SIMPLE_SYRUP_SETTING_DESCRIPTION,
-    onChange: async (value: boolean) => {
+    onChange: async (value: boolean, previousValue: boolean | undefined) => {
       const previous = context.getSettings();
+      // Comfy also calls onChange when it registers the setting, passing no
+      // previous value; only a change away from the saved value is a user edit.
+      if (previousValue === undefined || value === previous.show_downloadable_models) {
+        return;
+      }
       try {
         const saved = await context.saveSettings({
           ...previous,

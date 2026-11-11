@@ -26,20 +26,51 @@ export interface FakeComfyApp extends ComfyApp {
   };
 }
 
-export function createFakeComfyApp(): FakeComfyApp {
+export interface FakeComfyAppOptions {
+  /** Values Comfy already persisted for setting ids before registration. */
+  readonly storedSettings?: Readonly<Record<string, SettingValue>>;
+}
+
+/**
+ * Create a Comfy app fake whose settings follow Comfy's settings store.
+ *
+ * Registration calls `onChange(currentValue, undefined)` and assigning a
+ * different value calls `onChange(newValue, previousValue)` before storing it;
+ * assigning the current value calls nothing. Like Comfy, the fake does not
+ * await `onChange`.
+ */
+export function createFakeComfyApp(
+  options: FakeComfyAppOptions = {}
+): FakeComfyApp {
+  const storedSettings = options.storedSettings ?? {};
   const settingsApi: FakeComfySettingsApi = {
     definitions: [],
     settings: [],
     addSetting<TValue extends SettingValue>(
       definition: ComfySettingDefinition<TValue>
     ): ComfySetting<TValue> {
+      let currentValue =
+        definition.id in storedSettings
+          ? (storedSettings[definition.id] as TValue)
+          : definition.defaultValue;
       const setting: ComfySetting<TValue> = {
-        value: definition.defaultValue
+        get value(): TValue {
+          return currentValue;
+        },
+        set value(nextValue: TValue) {
+          if (nextValue === currentValue) {
+            return;
+          }
+          const previousValue = currentValue;
+          void definition.onChange?.(nextValue, previousValue);
+          currentValue = nextValue;
+        }
       };
       this.definitions.push(
         definition as unknown as ComfySettingDefinition<SettingValue>
       );
       this.settings.push(setting);
+      void definition.onChange?.(currentValue, undefined);
       return setting;
     }
   };

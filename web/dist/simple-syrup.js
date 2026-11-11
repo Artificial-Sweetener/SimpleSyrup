@@ -185,8 +185,11 @@ function registerDownloadableModelsSetting(app2, context, logger) {
     type: "boolean",
     defaultValue: context.getSettings().show_downloadable_models,
     tooltip: SIMPLE_SYRUP_SETTING_DESCRIPTION,
-    onChange: async (value) => {
+    onChange: async (value, previousValue) => {
       const previous = context.getSettings();
+      if (previousValue === void 0 || value === previous.show_downloadable_models) {
+        return;
+      }
       try {
         const saved = await context.saveSettings({
           ...previous,

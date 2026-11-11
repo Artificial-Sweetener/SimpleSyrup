@@ -17,7 +17,11 @@ export interface ComfySettingDefinition<TValue extends SettingValue> {
   defaultValue: TValue;
   sortOrder?: number;
   tooltip?: string;
-  onChange?: (value: TValue) => void | Promise<void>;
+  /**
+   * Comfy calls this with `previousValue === undefined` when it registers the
+   * setting, and with the replaced value when the stored value changes.
+   */
+  onChange?: (value: TValue, previousValue: TValue | undefined) => void | Promise<void>;
 }
 
 export interface ComfySettingsApi {
