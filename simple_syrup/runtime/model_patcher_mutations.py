@@ -334,6 +334,26 @@ class ModelCallableObjectPatchMutation:
 
 
 @dataclass(frozen=True)
+class ModelObjectPatchReplacementMutation:
+    """Exchange one installed object patch while keeping its application order."""
+
+    path: str
+    expected_patch: object
+    replacement: object
+
+    def apply(self, model: object) -> None:
+        """Exchange only the exact patch this pack installed."""
+
+        adder = _require_bound_method(model, "add_object_patch", ("name", "obj"))
+        object_patches = _require_dictionary_attribute(model, "object_patches")
+        if object_patches.get(self.path) is not self.expected_patch:
+            raise ValueError(
+                f"MODEL object path '{self.path}' does not hold the expected patch."
+            )
+        adder(self.path, self.replacement)
+
+
+@dataclass(frozen=True)
 class ModelExactObjectPatchMutation:
     """Replace one exact model object after collision and identity validation."""
 

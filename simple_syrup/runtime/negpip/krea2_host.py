@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from inspect import signature
 from typing import Any, cast
 
@@ -18,7 +20,7 @@ from comfy.ldm.modules.attention import optimized_attention_masked
 from comfy.model_patcher import ModelPatcher
 from einops import rearrange
 
-from ..model_patcher_mutations import ModelCallableObjectPatchMutation
+from ..host_method_wraps import HostMethod, ModelHostMethodMutation
 from .krea2 import TRANSFORMER_MASK_KEY
 
 LOGGER = logging.getLogger(__name__)
@@ -26,7 +28,7 @@ LOGGER = logging.getLogger(__name__)
 
 def krea2_host_mutations(
     model: ModelPatcher,
-) -> tuple[ModelCallableObjectPatchMutation, ...]:
+) -> tuple[ModelHostMethodMutation, ...]:
     """Adapt only the known five-argument host; retain native reference-capable Krea."""
     diffusion = model.get_model_object("diffusion_model")
     parameters = tuple(signature(diffusion._forward).parameters)
@@ -43,15 +45,15 @@ def krea2_host_mutations(
         raise ValueError(
             f"Krea NegPiP does not support model signature {parameters!r}."
         )
-    mutations: list[ModelCallableObjectPatchMutation] = []
+    mutations: list[ModelHostMethodMutation] = []
     for index, block in enumerate(diffusion.blocks):
         attention = block.attn
         if not isinstance(attention, Attention):
             raise TypeError(f"Krea NegPiP requires host Attention at block {index}.")
         mutations.append(
-            ModelCallableObjectPatchMutation(
+            ModelHostMethodMutation(
                 f"diffusion_model.blocks.{index}.attn.forward",
-                Krea2HostAttention(attention, index, len(diffusion.blocks)),
+                partial(_wrap_attention, index, len(diffusion.blocks)),
             )
         )
     if not mutations:
@@ -61,6 +63,13 @@ def krea2_host_mutations(
         extra={"blocks": len(mutations)},
     )
     return tuple(mutations)
+
+
+def _wrap_attention(
+    block_index: int, total_blocks: int, method: HostMethod
+) -> Callable[..., object]:
+    """Adapt the attention module that owns one block's forward method."""
+    return Krea2HostAttention(method.owner, block_index, total_blocks)
 
 
 @dataclass(frozen=True)

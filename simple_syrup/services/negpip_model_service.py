@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from functools import partial
 
 from comfy.model_base import SDXL, Anima, BaseModel, Krea2, SDXLRefiner
@@ -18,13 +19,16 @@ from comfy.sd import CLIP
 
 from ..runtime.clip_patcher_mutations import (
     ClipBooleanOptionMutation,
-    ClipCallableObjectPatchMutation,
     ClipTokenizerMutation,
+)
+from ..runtime.host_method_wraps import (
+    ClipHostMethodMutation,
+    HostMethod,
+    ModelHostMethodMutation,
 )
 from ..runtime.model_patcher_mutations import (
     ModelAttentionPatchMutation,
     ModelBooleanOptionMutation,
-    ModelCallableObjectPatchMutation,
     ModelDiffusionWrapperMutation,
     ModelInteropDiffusionWrapperMutation,
 )
@@ -107,12 +111,9 @@ class NegpipModelService:
             clip,
             (
                 *(
-                    ClipCallableObjectPatchMutation(
+                    ClipHostMethodMutation(
                         f"{encoder_name}.encode_token_weights",
-                        partial(
-                            encode_token_weights_negpip,
-                            getattr(clip.patcher.model, encoder_name),
-                        ),
+                        _wrap_standard_encoder,
                     )
                     for encoder_name in encoders
                 ),
@@ -137,14 +138,10 @@ class NegpipModelService:
     ) -> tuple[ModelPatcher, CLIP]:
         """Install PPM-compatible Anima weight-mask conditions and attention."""
 
-        previous = model.get_model_object("extra_conds")
         prepared_model = PATCHER_LIFECYCLE.derive_model(
             model,
             (
-                ModelCallableObjectPatchMutation(
-                    "extra_conds",
-                    anima_extra_conds_negpip_wrapper(previous),
-                ),
+                ModelHostMethodMutation("extra_conds", _wrap_anima_extra_conds),
                 ModelInteropDiffusionWrapperMutation(
                     ANIMA_WRAPPER_KEY,
                     anima_diffusion_negpip_wrapper,
@@ -171,7 +168,6 @@ class NegpipModelService:
         if not hasattr(clip.patcher.model, KREA_TOKEN_KEY):
             LOGGER.warning("Automatic NegPiP found no Krea Qwen3-VL text encoder")
             return model, clip
-        outer_encoder = clip.patcher.get_model_object("encode_token_weights")
         prepared_clip = PATCHER_LIFECYCLE.derive_clip(
             clip,
             (
@@ -179,23 +175,16 @@ class NegpipModelService:
                     clip.tokenizer,
                     Krea2NegpipTokenizer(clip.tokenizer),
                 ),
-                ClipCallableObjectPatchMutation(
-                    "encode_token_weights",
-                    partial(encode_krea2_token_weights_negpip, outer_encoder),
-                ),
+                ClipHostMethodMutation("encode_token_weights", _wrap_krea2_encoder),
                 ClipBooleanOptionMutation(CLIP_MARKER, True),
             ),
             operation="automatic Krea 2 NegPiP CLIP preparation",
         )
-        previous = model.get_model_object("extra_conds")
         prepared_model = PATCHER_LIFECYCLE.derive_model(
             model,
             (
                 *krea2_host_mutations(model),
-                ModelCallableObjectPatchMutation(
-                    "extra_conds",
-                    krea2_extra_conds_negpip_wrapper(previous),
-                ),
+                ModelHostMethodMutation("extra_conds", _wrap_krea2_extra_conds),
                 ModelDiffusionWrapperMutation(
                     KREA_WRAPPER_KEY,
                     krea2_diffusion_negpip_wrapper,
@@ -210,6 +199,30 @@ class NegpipModelService:
             extra={"model_family": "krea2", "encoder": KREA_TOKEN_KEY},
         )
         return prepared_model, prepared_clip
+
+
+def _wrap_standard_encoder(method: HostMethod) -> Callable[..., object]:
+    """Encode signed prompt weights with the text encoder that owns the method."""
+
+    return partial(encode_token_weights_negpip, method.owner)
+
+
+def _wrap_krea2_encoder(method: HostMethod) -> Callable[..., object]:
+    """Encode Krea prompt magnitudes through the host's own encoder method."""
+
+    return partial(encode_krea2_token_weights_negpip, method.original)
+
+
+def _wrap_anima_extra_conds(method: HostMethod) -> Callable[..., object]:
+    """Add Anima's sign mask to the host's own model conditions."""
+
+    return anima_extra_conds_negpip_wrapper(method.original)
+
+
+def _wrap_krea2_extra_conds(method: HostMethod) -> Callable[..., object]:
+    """Add Krea's sign mask to the host's own model conditions."""
+
+    return krea2_extra_conds_negpip_wrapper(method.original)
 
 
 NEGPIP_MODEL_SERVICE = NegpipModelService()

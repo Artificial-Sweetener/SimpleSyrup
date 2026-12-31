@@ -157,6 +157,94 @@ def test_service_reuses_already_patched_pair_without_double_patching() -> None:
     assert "patches" not in transformer_options
 
 
+@pytest.mark.parametrize("model_class", (Anima, Krea2))
+def test_prepared_model_runs_on_the_copy_comfy_samples(
+    model_class: type[BaseModel], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Build conditions on ComfyUI's hooked-LoRA model copy, not its source."""
+
+    asked: list[object] = []
+
+    def extra_conds(self: object, **kwargs: object) -> dict[str, object]:
+        """Record which loaded model prepares the conditions."""
+
+        asked.append(self)
+        return {}
+
+    monkeypatch.setattr(model_class, "extra_conds", extra_conds)
+    prepared, _clip_value = NegpipModelService().prepare(
+        _model_patcher(model_class), _clip(krea=model_class is Krea2)
+    )
+    source = cast(ModelPatcher, prepared)
+    sampled = _model_patcher(model_class)
+
+    first = source.clone(model_override=sampled.get_clone_model_override())
+    first.patch_model(load_weights=False)
+    first.model.extra_conds()
+    second = source.clone(model_override=first.get_clone_model_override())
+    first.unpatch_model(unpatch_weights=False)
+    second.clone().patch_model(load_weights=False)
+    second.model.extra_conds()
+
+    assert asked == [sampled.model, sampled.model]
+    source.patch_model(load_weights=False)
+    source.model.extra_conds()
+    assert asked[2:] == [source.model]
+
+
+@pytest.mark.parametrize("krea", (False, True))
+def test_prepared_clip_encodes_on_the_copy_comfy_schedules(
+    krea: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Encode signed prompts with the text encoder a LoRA schedule loads."""
+
+    asked: list[object] = []
+
+    def encode(self: object, *args: object, **kwargs: object) -> tuple[object, ...]:
+        """Record which loaded text encoder reads the prompt."""
+
+        asked.append(self)
+        return torch.zeros((1, 1, 2)), None, {}
+
+    if krea:
+        monkeypatch.setattr(_ClipRoot, "encode_token_weights", encode)
+    else:
+        monkeypatch.setattr(_Encoder, "encode", encode, raising=False)
+        monkeypatch.setattr(_Encoder, "special_tokens", {}, raising=False)
+    _model, prepared = NegpipModelService().prepare(
+        _model_patcher(Krea2 if krea else SDXL), _clip(krea=krea)
+    )
+    source = cast(CLIP, prepared).patcher
+    scheduled = _clip(krea=krea).patcher
+
+    copy = source.clone(model_override=scheduled.get_clone_model_override())
+    copy.patch_model(load_weights=False)
+    if krea:
+        copy.model.encode_token_weights({KREA_TOKEN_KEY: [[(1, -1.0)]]}, template_end=0)
+        assert asked == [scheduled.model]
+    else:
+        copy.model.clip_l.encode_token_weights([[(1, 1.0)]])
+        assert asked == [scheduled.model.clip_l]
+
+
+def test_another_packs_condition_patch_is_left_in_place() -> None:
+    """Copy a foreign wrapper installed over NegPiP without replacing it."""
+
+    prepared, _clip_value = NegpipModelService().prepare(
+        _model_patcher(Anima), _clip(krea=False)
+    )
+    model = cast(ModelPatcher, prepared).clone()
+
+    def foreign(**kwargs: object) -> dict[str, object]:
+        """Represent a later node's own condition patch."""
+
+        return {}
+
+    model.add_object_patch("extra_conds", foreign)
+    copy = model.clone(model_override=_model_patcher(Anima).get_clone_model_override())
+    assert copy.object_patches["extra_conds"] is foreign
+
+
 def _model_patcher(model_class: type[BaseModel]) -> ModelPatcher:
     """Construct an unloaded family instance behind Comfy's real patcher."""
 

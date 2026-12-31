@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 import pytest
 import torch
@@ -169,6 +169,26 @@ def test_earlier_host_object_patches_restore_on_unload() -> None:
     finally:
         derived.unpatch_model(unpatch_weights=False)
     assert attention.forward == original
+
+
+def test_earlier_host_attention_follows_the_sampled_model_copy() -> None:
+    """Run the hooked-LoRA copy's own attention weights, not its source's."""
+    device = torch.device("cpu")
+    roots: list[Any] = [torch.nn.Module(), torch.nn.Module()]
+    for root in roots:
+        root.diffusion_model = _EarlierModel()
+    source, sampled = (
+        ModelPatcher(root, load_device=device, offload_device=device) for root in roots
+    )
+    derived = PATCHER_LIFECYCLE.derive_model(
+        source, krea2_host_mutations(source), operation="test Krea host adaptation"
+    )
+    copy = derived.clone(model_override=sampled.get_clone_model_override())
+    path = "diffusion_model.blocks.0.attn.forward"
+    for patcher, root in ((derived, roots[0]), (copy, roots[1])):
+        patch = patcher.object_patches[path]
+        assert isinstance(patch, Krea2HostAttention)
+        assert patch.attention is root.diffusion_model.blocks[0].attn
 
 
 def test_reference_capable_host_needs_no_object_replacements() -> None:
