@@ -16,6 +16,10 @@ import torch
 from ..runtime.anima_artifacts import ANIMA_QWEN_TEXT_ENCODER
 from ..runtime.auto_model_artifact import AutoModelArtifact
 from ..runtime.auto_model_resolver import AutoModelResolution, AutoModelResolver
+from ..runtime.diffusion_model_metadata import (
+    DiffusionModelMetadata,
+    DiffusionModelMetadataInspector,
+)
 from ..runtime.model_downloads import ProgressReporter
 from ..runtime.quantization_progress import QuantizationProgressReporter
 from ..runtime.qwen_artifacts import QWEN_IMAGE_VAE
@@ -23,6 +27,7 @@ from ..runtime.vae_loader import VaeLoaderService, load_vae_path
 from .anima_diffusion_model_service import AnimaDiffusionModelService
 
 AUTO_CHOICE = "auto"
+ANIMA_IMAGE_MODEL = "anima"
 CLIP_DEVICES = ("default", "cpu")
 DEFAULT_CLIP_TYPE = "stable_diffusion"
 
@@ -34,9 +39,10 @@ class AnimaLoaderService:
         self,
         resolver: AutoModelResolverBoundary | None = None,
         diffusion_service: AnimaDiffusionModelService | None = None,
+        model_inspector: DiffusionModelInspectorBoundary | None = None,
         folder_paths_module: ModuleType | None = None,
     ) -> None:
-        """Create a loader with injectable auto-resolution boundaries."""
+        """Create a loader with injectable host and artifact boundaries."""
 
         self._folder_paths_module = folder_paths_module
         self._resolver = resolver or AutoModelResolver(
@@ -45,6 +51,7 @@ class AnimaLoaderService:
         self._diffusion_service = diffusion_service or AnimaDiffusionModelService(
             folder_paths_module=folder_paths_module
         )
+        self._model_inspector = model_inspector or DiffusionModelMetadataInspector()
         self._vae_loader = VaeLoaderService(folder_paths_module)
 
     def load_models(
@@ -58,21 +65,34 @@ class AnimaLoaderService:
         progress: ProgressReporter | None = None,
         quantization_progress: QuantizationProgressReporter | None = None,
     ) -> tuple[object, object, object]:
-        """Return ComfyUI MODEL, CLIP, and VAE objects."""
+        """Return a validated Anima MODEL, CLIP, and VAE tuple."""
 
+        model = self._diffusion_service.load(
+            diffusion_model=diffusion_model,
+            diffusion_weight_dtype=diffusion_weight_dtype,
+            quantization=quantization,
+            progress=quantization_progress,
+        )
+        self._require_anima_model(model)
         return (
-            self._diffusion_service.load(
-                diffusion_model=diffusion_model,
-                diffusion_weight_dtype=diffusion_weight_dtype,
-                quantization=quantization,
-                progress=quantization_progress,
-            ),
+            model,
             self._load_clip(
                 text_encoder,
                 text_encoder_device,
                 progress,
             ),
             self._load_vae(vae, progress),
+        )
+
+    def _require_anima_model(self, model: object) -> None:
+        """Reject non-Anima architectures before resolving large support files."""
+
+        metadata = self._model_inspector.inspect(model)
+        if metadata is not None and metadata.image_model == ANIMA_IMAGE_MODEL:
+            return
+        raise ValueError(
+            "Simple Load Anima requires a diffusion model ComfyUI recognizes "
+            "as Anima. Select an Anima diffusion model."
         )
 
     def _load_clip(
@@ -141,6 +161,13 @@ class AnimaLoaderService:
             raise TypeError("folder_paths import did not return a module.")
         self._folder_paths_module = module
         return module
+
+
+class DiffusionModelInspectorBoundary(Protocol):
+    """Expose loaded diffusion-model architecture metadata."""
+
+    def inspect(self, model: object) -> DiffusionModelMetadata | None:
+        """Return normalized model metadata when it is available."""
 
 
 class AutoModelResolverBoundary(Protocol):

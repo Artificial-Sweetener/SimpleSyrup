@@ -12,7 +12,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from types import ModuleType, TracebackType
+from types import ModuleType, SimpleNamespace, TracebackType
 
 import pytest
 import torch
@@ -39,6 +39,14 @@ from simple_syrup.services.anima_loader_service import (
 @dataclass
 class FakeLoadedModel:
     """Attribute-bearing stand-in for a ComfyUI ModelPatcher."""
+
+    image_model: str | None = "anima"
+
+    def get_model_object(self, name: str) -> object:
+        """Expose the architecture ComfyUI detected from the file."""
+
+        assert name == "model_config"
+        return SimpleNamespace(unet_config={"image_model": self.image_model})
 
 
 @dataclass
@@ -362,6 +370,36 @@ def test_loader_returns_model_clip_and_vae(
     assert comfy_state.vae_paths == [
         str(tmp_path / "models" / "vae" / "manual_vae.safetensors")
     ]
+
+
+@pytest.mark.parametrize("image_model", ["krea2", "cosmos_predict2", None])
+def test_loader_refuses_another_model_family_before_support_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    image_model: str | None,
+) -> None:
+    """Stop at the diffusion model instead of downloading and failing later."""
+
+    comfy_state = _install_fake_comfy(monkeypatch)
+    comfy_state.model = FakeLoadedModel(image_model)
+    resolver = FakeResolver(tmp_path / "clip.safetensors", tmp_path / "vae.safetensors")
+    service = AnimaLoaderService(
+        resolver=resolver,
+        folder_paths_module=FakeFolderPaths(tmp_path / "models"),
+    )
+
+    with pytest.raises(ValueError, match="Simple Load Anima requires.*Anima"):
+        service.load_models(
+            "krea2_turbo.safetensors",
+            "Original",
+            "default",
+            AUTO_CHOICE,
+            "default",
+            AUTO_CHOICE,
+        )
+    assert resolver.requests == []
+    assert comfy_state.clip_calls == []
+    assert comfy_state.vae_paths == []
 
 
 def test_vae_choices_match_comfy_special_choices(tmp_path: Path) -> None:
