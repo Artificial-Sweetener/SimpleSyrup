@@ -29,6 +29,9 @@ from simple_syrup.domain.regional_lora_plan import (
 )
 from simple_syrup.domain.regional_mask_bank import RegionalMaskBank
 from simple_syrup.runtime.model_patcher_mutations import ModelKeyedCallbackMutation
+from simple_syrup.runtime.nested_object_patches import (
+    ModelNestedObjectPatchMutation,
+)
 from simple_syrup.runtime.patcher_lifecycle import PATCHER_LIFECYCLE
 from simple_syrup.runtime.regional_lora.anima_activation_context import (
     ANIMA_ACTIVATION_WRAPPER_KEY,
@@ -245,23 +248,32 @@ def test_composition_installs_and_restores_all_448_targets(
         GPT2FeedForward.forward,
     )
 
-    assert len(mutations) == 4 + (3 * ANIMA_BLOCK_COUNT) + 448 + 4
-    paths = tuple(getattr(mutation, "path", None) for mutation in mutations[4:-4])
-    assert paths[:ANIMA_BLOCK_COUNT] == tuple(
+    nested = tuple(
+        mutation
+        for mutation in mutations
+        if isinstance(mutation, ModelNestedObjectPatchMutation)
+    )
+    assert mutations[4:-4] == nested
+    blocks = nested[:ANIMA_BLOCK_COUNT]
+    assert tuple(block.path for block in blocks) == tuple(
         f"diffusion_model.blocks.{index}" for index in range(ANIMA_BLOCK_COUNT)
     )
-    assert paths[ANIMA_BLOCK_COUNT : 2 * ANIMA_BLOCK_COUNT] == tuple(
-        f"diffusion_model.blocks.{index}.self_attn"
-        for index in range(ANIMA_BLOCK_COUNT)
+    attention_families = tuple(
+        family
+        for family in AnimaLoraTargetFamily
+        if family.value.startswith(("self_attn.", "cross_attn."))
     )
-    assert paths[2 * ANIMA_BLOCK_COUNT : 3 * ANIMA_BLOCK_COUNT] == tuple(
-        f"diffusion_model.blocks.{index}.cross_attn"
-        for index in range(ANIMA_BLOCK_COUNT)
-    )
-    assert paths[3 * ANIMA_BLOCK_COUNT :] == tuple(
+    for index, block in enumerate(blocks):
+        assert tuple(part.path for part in block.parts) == (
+            f"diffusion_model.blocks.{index}.self_attn",
+            f"diffusion_model.blocks.{index}.cross_attn",
+            *(anima_lora_target_name(index, family) for family in attention_families),
+        )
+    assert tuple(patch.path for patch in nested[ANIMA_BLOCK_COUNT:]) == tuple(
         anima_lora_target_name(block_index, family)
         for block_index in range(ANIMA_BLOCK_COUNT)
         for family in AnimaLoraTargetFamily
+        if family not in attention_families
     )
     cache_lifecycle = mutations[-4]
     assert isinstance(cache_lifecycle, ModelKeyedCallbackMutation)
@@ -290,7 +302,7 @@ def test_composition_installs_and_restores_all_448_targets(
         operation="complete regional Anima adapter composition",
     )
     assert source.object_patches == {}
-    assert len(derived.object_patches) == ANIMA_BLOCK_COUNT * 19
+    assert len(derived.object_patches) == len(nested) == ANIMA_BLOCK_COUNT * 9
     activation_wrappers = derived.get_wrappers(
         "diffusion_model", ANIMA_ACTIVATION_WRAPPER_KEY
     )
@@ -332,6 +344,9 @@ def test_composition_installs_and_restores_all_448_targets(
         CallbacksMP.ON_DETACH,
         "simple_syrup.anima_regional_lora_schedule_session",
     ) == [schedule_cache_lifecycle.callback]
+    for _earlier_load in range(2):
+        derived.patch_model(load_weights=False)
+        derived.unpatch_model(unpatch_weights=False)
     derived.patch_model(load_weights=False)
     try:
         for block_index, block_surface in enumerate(anima_surface.blocks):

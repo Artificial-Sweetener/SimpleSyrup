@@ -364,6 +364,13 @@ class ModelExactObjectPatchMutation:
     def apply(self, model: object) -> None:
         """Validate exact path ownership and current identity before replacement."""
 
+        adder = _require_bound_method(model, "add_object_patch", ("name", "obj"))
+        self.require_unclaimed(model)
+        adder(self.path, self.replacement)
+
+    def require_unclaimed(self, model: object) -> None:
+        """Require the expected object with no patch of its own."""
+
         if (
             not isinstance(self.path, str)
             or not self.path
@@ -372,7 +379,6 @@ class ModelExactObjectPatchMutation:
             raise ValueError("MODEL object patch path must be a non-empty dotted path.")
 
         getter = _require_bound_method(model, "get_model_object", ("name",))
-        adder = _require_bound_method(model, "add_object_patch", ("name", "obj"))
         object_patches = _require_dictionary_attribute(model, "object_patches")
         object_patches_backup = _require_dictionary_attribute(
             model,
@@ -390,7 +396,6 @@ class ModelExactObjectPatchMutation:
             raise ValueError(
                 f"MODEL object path '{self.path}' does not match the expected object."
             )
-        adder(self.path, self.replacement)
 
 
 @dataclass(frozen=True)

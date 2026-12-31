@@ -23,8 +23,8 @@ def anima_lora_composition_linear_mutations(
     *,
     weight_resolver: AnimaLoraWeightResolver,
     schedule_context: AnimaRegionalLoraScheduleContext,
-) -> tuple[ModelMutation, ...]:
-    """Build one exact multi-adapter replacement per active Anima target."""
+) -> tuple[tuple[ModelExactObjectPatchMutation, ...], ModelMutation]:
+    """Build one exact replacement per active Anima target and their cache owner."""
 
     surface_targets = {
         descriptor.target_name: descriptor for descriptor in surface.lora_targets
@@ -54,7 +54,7 @@ def anima_lora_composition_linear_mutations(
         name for _group_id, names in projection_groups for name in names
     )
     patches: dict[str, AnimaRegionalLoraCompositionLinearPatch] = {}
-    mutations: list[ModelMutation] = []
+    mutations: list[ModelExactObjectPatchMutation] = []
     for descriptor in surface.lora_targets:
         groups = composition.groups_for_target(descriptor.target_name)
         if not groups:
@@ -86,8 +86,7 @@ def anima_lora_composition_linear_mutations(
         weight_resolver,
         registry,
     )
-    mutations.append(lifecycle.mutation())
-    return tuple(mutations)
+    return tuple(mutations), lifecycle.mutation()
 
 
 def _projection_groups(

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from ..nested_object_patches import nest_object_patches
 from ..patcher_lifecycle import ModelMutation
 from ..ppm_negpip_interop import PpmNegpipInterop
 from .anima_activation_context import (
@@ -153,7 +154,7 @@ def anima_attention_coupling_mutations(
         branch_context=branch_context,
         spatial_context=spatial_context,
     )
-    linear_mutations = anima_lora_composition_linear_mutations(
+    linear_patches, linear_cache_lifecycle = anima_lora_composition_linear_mutations(
         surface,
         composition,
         weight_resolver=weights,
@@ -177,10 +178,10 @@ def anima_attention_coupling_mutations(
             schedule_context,
             phase_context,
         ),
-        *block_mutations,
-        *self_mutations,
-        *cross_mutations,
-        *linear_mutations,
+        *nest_object_patches(
+            (*block_mutations, *self_mutations, *cross_mutations, *linear_patches)
+        ),
+        linear_cache_lifecycle,
         attention_cache_lifecycle.mutation(),
         schedule_cache_lifecycle,
         partition_cache.mutation(),
