@@ -180,6 +180,55 @@ def test_full_frame_and_single_tile_calls_publish_whole_source_reduced_layout() 
         assert (layout.views[0].model_width, layout.views[0].model_height) == (24, 16)
 
 
+@pytest.mark.parametrize(
+    "tiling", (None, TilingOptions(width=16, height=16, overlap=4, batch_size=2))
+)
+def test_reduced_calls_describe_their_place_without_another_wrapper(
+    tiling: TilingOptions | None,
+) -> None:
+    """Let regional attention find its full-size masks on a plain model."""
+    layouts: list[SpatialBatchLayout] = []
+
+    def denoiser(x: torch.Tensor, timestep: torch.Tensor, **c: Any) -> torch.Tensor:
+        """Read the call description where regional attention reads it."""
+        assert c["kept"] == "conditioning"
+        options = c["transformer_options"]
+        assert options["other"] == "kept"
+        layouts.append(options["simple_syrup"]["spatial_batch_layout"])
+        return x + timestep.reshape(-1, 1, 1, 1)[:1]
+
+    model = SpatialModel()
+    factory = InversionModelFactory(
+        model=model, canvas_width=48, canvas_height=32, tiling=tiling
+    )
+    x = torch.zeros((1, 4, 16, 24))
+    result = factory(x).model_options["model_function_wrapper"](
+        denoiser,
+        {
+            "input": x,
+            "timestep": torch.tensor([0.5]),
+            "c": {"kept": "conditioning", "transformer_options": {"other": "kept"}},
+        },
+    )
+
+    assert torch.allclose(result, x + 0.5)
+    assert layouts
+    for layout in layouts:
+        assert (layout.canvas_width, layout.canvas_height) == (48, 32)
+        for view in layout.views:
+            assert view.source_width == view.model_width * 2
+            assert view.source_height == view.model_height * 2
+    assert model.model_options == {}
+
+
+def test_full_size_stage_keeps_the_supplied_model() -> None:
+    """Add nothing when calls already match the full-size masks."""
+    model = SpatialModel()
+    factory = InversionModelFactory(model=model, canvas_width=48, canvas_height=32)
+
+    assert factory(torch.zeros((1, 4, 32, 48))) is model
+
+
 def test_malformed_reduced_layout_is_not_guessed() -> None:
     """Reject calls missing the metadata needed to identify their source crop."""
     wrapper = InversionSpatialContextWrapper(

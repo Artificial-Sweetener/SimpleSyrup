@@ -21,6 +21,7 @@ from ..domain.inversion_solver import (
 )
 from ..domain.noise_inversion import InversionMethod, NoiseInversionOptions
 from ..shared.logging import get_logger
+from .denoising_schedule import with_denoising_schedule
 from .native_sampling_target import validate_partial_sampling_target
 from .spatial_tensor_projection import resize_spatial_tensor
 from .tiled_sampling_validation import validate_tensor_shape
@@ -145,14 +146,13 @@ def invert_sampling_noise(
             """Use Comfy's denoised predictions as the inversion velocity field."""
             if initial is not None:
                 state = initial.to(state)
+            call_args = with_denoising_schedule(extra_args, forward_sigmas)
 
             def evaluate(
                 x: torch.Tensor, sigma: torch.Tensor, index: int
             ) -> torch.Tensor:
                 """Narrow the dynamic Comfy model result before numeric integration."""
-                prediction = model_fn(
-                    x, sigma * x.new_ones((x.shape[0],)), **extra_args
-                )
+                prediction = model_fn(x, sigma * x.new_ones((x.shape[0],)), **call_args)
                 if not isinstance(prediction, torch.Tensor):
                     raise TypeError(
                         "Noise inversion model must return tensor predictions."

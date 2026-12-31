@@ -65,6 +65,7 @@ def prepare_reused_noise(
             initial=base + amplitude * lifted,
             begin=coordinate,
             target=target,
+            forward_sigmas=sigmas,
             options=execution.options,
             positive=positive,
             negative=negative,

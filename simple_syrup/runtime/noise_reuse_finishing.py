@@ -16,6 +16,7 @@ import torch
 from ..domain.inversion_solver import InversionSolverEvidence, integrate_inversion
 from ..domain.noise_reuse import NoiseReuseOptions
 from ..shared.logging import get_logger
+from .denoising_schedule import with_denoising_schedule
 from .noise_inversion import InversionModelFactory
 from .noise_reuse_scope import noise_reuse_scope
 
@@ -29,6 +30,7 @@ def finish_reused_state(
     initial: torch.Tensor,
     begin: float,
     target: float,
+    forward_sigmas: torch.Tensor,
     options: NoiseReuseOptions,
     positive: Any,
     negative: Any,
@@ -62,12 +64,13 @@ def finish_reused_state(
     ) -> torch.Tensor:
         """Consume the captured initial state without adding a second layer of noise."""
         state = initial.to(state)
+        call_args = with_denoising_schedule(extra_args, forward_sigmas)
 
         def evaluate(x: torch.Tensor, sigma: torch.Tensor, index: int) -> torch.Tensor:
             """Use the production inversion velocity from native denoised
             predictions.
             """
-            prediction = model_fn(x, sigma * x.new_ones((x.shape[0],)), **extra_args)
+            prediction = model_fn(x, sigma * x.new_ones((x.shape[0],)), **call_args)
             if not isinstance(prediction, torch.Tensor):
                 raise TypeError("Finishing model must return tensor predictions.")
             return (x - prediction) / sigma

@@ -42,8 +42,13 @@ class InversionModelFactory:
         forward_sigmas: torch.Tensor | None = None,
         segs: NativeSegs | None = None,
         region_masks: torch.Tensor | None = None,
+        crops_undescribed: bool = False,
     ) -> None:
-        """Retain canonical inputs, not an already wrapped full-resolution model."""
+        """Retain canonical inputs, not an already wrapped full-resolution model.
+
+        ``crops_undescribed`` is for samplers that cut the frame themselves without
+        publishing a layout; their calls cannot be mapped onto full-size masks.
+        """
         if context is not None and (tiling is None or forward_sigmas is None):
             raise ValueError(
                 "Contextual inversion requires tile controls and forward sigmas."
@@ -56,6 +61,7 @@ class InversionModelFactory:
         self._sigmas = forward_sigmas
         self._segs = segs
         self._masks = region_masks
+        self._crops_undescribed = crops_undescribed
 
     def __call__(self, latent: torch.Tensor) -> Any:
         """Replan one resolution with canonical regional-mask coordinates."""
@@ -68,7 +74,8 @@ class InversionModelFactory:
         if old_wrapper is not None and not callable(old_wrapper):
             raise TypeError("Existing model_function_wrapper must be callable.")
         wrapper = cast(ModelFunctionWrapper | None, old_wrapper)
-        if wrapper is not None and (width, height) != (self._width, self._height):
+        reduced = (width, height) != (self._width, self._height)
+        if reduced and (wrapper is not None or not self._crops_undescribed):
             wrapper = InversionSpatialContextWrapper(
                 wrapper,
                 canvas_width=self._width,

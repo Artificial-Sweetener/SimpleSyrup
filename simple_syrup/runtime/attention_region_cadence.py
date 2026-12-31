@@ -13,6 +13,7 @@ from typing import Protocol
 import torch
 
 from .denoising_progress import DENOISING_PROGRESS_RESOLVER
+from .denoising_schedule import model_call_schedule
 from .regional_attention_model_call_values import uniform_model_call_sigma
 
 
@@ -77,7 +78,7 @@ class AttentionCaptureCadence:
                 and self._progress_value is not None
             ):
                 return self._progress_value
-        sample_sigmas = options.get("sample_sigmas")
+        sample_sigmas = model_call_schedule(options)
         current_sigmas = options.get("sigmas")
         if not isinstance(sample_sigmas, torch.Tensor):
             raise TypeError("Attention capture requires tensor sample_sigmas.")

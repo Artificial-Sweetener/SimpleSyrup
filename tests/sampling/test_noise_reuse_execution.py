@@ -99,6 +99,7 @@ def test_finisher_consumes_supplied_state_and_native_cfg_once(
             initial=initial,
             begin=0.3,
             target=0.4,
+            forward_sigmas=torch.tensor([0.4, 0.2, 0.0]),
             options=NoiseReuseOptions(finishing_steps=2, finishing_method=method),
             positive=positive,
             negative=negative,

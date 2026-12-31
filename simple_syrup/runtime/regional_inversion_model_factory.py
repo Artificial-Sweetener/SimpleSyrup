@@ -33,6 +33,7 @@ class RegionalInversionModelFactory:
             model=model,
             canvas_width=canvas_width,
             canvas_height=canvas_height,
+            crops_undescribed=True,
         )
         self._width = canvas_width
         self._height = canvas_height

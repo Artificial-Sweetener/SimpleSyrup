@@ -11,6 +11,7 @@ import math
 import torch
 
 from ..denoising_progress import DENOISING_PROGRESS_RESOLVER
+from ..denoising_schedule import model_call_schedule
 from ..regional_attention_model_call_values import uniform_model_call_sigma
 from .unet_attention_phase import (
     StandardUnetAttentionPhase,
@@ -56,7 +57,7 @@ class StandardUnetAttentionPhaseSchedule:
 
         if not isinstance(transformer_options, dict):
             raise TypeError("Standard UNet phase options must be a dictionary.")
-        sample_sigmas = transformer_options.get("sample_sigmas")
+        sample_sigmas = model_call_schedule(transformer_options)
         current_sigmas = transformer_options.get("sigmas")
         if not isinstance(sample_sigmas, torch.Tensor):
             raise TypeError("Standard UNet phase requires tensor sample_sigmas.")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import torch
 
+from ..denoising_schedule import model_call_schedule
 from ..diffusion_wrapper_executor import DiffusionWrapperExecutor
 from ..model_patcher_mutations import ModelDiffusionWrapperMutation
 from ..regional_attention_model_call_values import uniform_model_call_sigma
@@ -57,7 +58,7 @@ class AnimaCompositionPhaseDiffusionWrapper:
         options = kwargs.get("transformer_options")
         if not isinstance(options, dict):
             raise TypeError("Anima phase transformer_options must be a dictionary.")
-        sample_sigmas = options.get("sample_sigmas")
+        sample_sigmas = model_call_schedule(options)
         current_sigmas = options.get("sigmas")
         if not isinstance(sample_sigmas, torch.Tensor):
             raise TypeError("Anima phase requires tensor sample_sigmas.")

@@ -51,11 +51,11 @@ def rebase_inversion_layout(
 
 
 class InversionSpatialContextWrapper:
-    """Preserve regional mask coordinates without resizing conditioning twice."""
+    """Tell each reduced call which part of the full-size masks it covers."""
 
     def __init__(
         self,
-        existing_wrapper: ModelFunctionWrapper,
+        existing_wrapper: ModelFunctionWrapper | None,
         *,
         canvas_width: int,
         canvas_height: int,
@@ -124,5 +124,7 @@ class InversionSpatialContextWrapper:
             **transformer_options,
             SIMPLE_SYRUP_TRANSFORMER_NAMESPACE: projected_namespace,
         }
-        projected_args = {**args, "c": {**c, "transformer_options": projected_options}}
-        return self._existing_wrapper(apply_model, projected_args)
+        conditioning = {**c, "transformer_options": projected_options}
+        if self._existing_wrapper is None:
+            return apply_model(x, args["timestep"], **conditioning)
+        return self._existing_wrapper(apply_model, {**args, "c": conditioning})
