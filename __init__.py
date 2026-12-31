@@ -24,6 +24,9 @@ from .simple_syrup.integration.quant_cache_routes import (  # noqa: E402
 from .simple_syrup.integration.settings_routes import (  # noqa: E402
     register_settings_routes,
 )
+from .simple_syrup.runtime.anima_lora_loading import (  # noqa: E402
+    register_anima_lora_blocks,
+)
 from .simple_syrup.runtime.attention_region_prompt_handler import (  # noqa: E402
     register_attention_region_prompt_handler,
 )
@@ -57,6 +60,7 @@ async def comfy_entrypoint() -> object:
 
 register_settings_routes()
 register_comfy_safetensors_dtypes()
+register_anima_lora_blocks()
 register_quant_cache_routes()
 register_external_llm_routes()
 register_mask_batch_preview_routes()

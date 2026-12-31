@@ -29,7 +29,9 @@ def test_generated_full_surface_admits_every_block_and_family() -> None:
     weights = _complete_anima_weights(rank=1)
     source_ids = {key: id(value) for key, value in weights.items()}
 
-    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
+    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(
+        weights, ANIMA_BLOCK_COUNT, from_file=True
+    )
 
     assert len(admission.targets) == ANIMA_BLOCK_COUNT * len(AnimaLoraTargetFamily)
     assert {target.block_index for target in admission.targets} == set(
@@ -60,14 +62,48 @@ def test_admitted_blocks_follow_the_loaded_model(block_count: int) -> None:
         )
 
     admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(
-        weights_for(block_count - 1), block_count
+        weights_for(block_count - 1), block_count, from_file=True
     )
     assert [target.block_index for target in admission.targets] == [block_count - 1]
     with pytest.raises(
         AnimaLoraAdmissionError,
         match=f"block {block_count}, but this model has {block_count} blocks",
     ):
-        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights_for(block_count), block_count)
+        ANIMA_LORA_TARGET_CLASSIFIER.admit(
+            weights_for(block_count), block_count, from_file=True
+        )
+
+
+@pytest.mark.parametrize(
+    ("from_file", "expected"),
+    [(True, {16: 23, 17: 25, 27: 39}), (False, {16: 16, 17: 17, 27: 27})],
+    ids=["numbered-by-the-file", "resolved-by-comfyui"],
+)
+@pytest.mark.parametrize("sd_scripts", [False, True])
+def test_original_lora_blocks_match_an_expanded_model_once(
+    from_file: bool, expected: dict[int, int], sd_scripts: bool
+) -> None:
+    """Move file numbers to the loaded model and keep already resolved paths."""
+
+    weights: dict[str, torch.Tensor] = {}
+    for block in expected:
+        target = anima_lora_target_name(block, AnimaLoraTargetFamily.SELF_ATTN_Q)
+        if sd_scripts:
+            target = f"lora_unet_blocks_{block}_self_attn_q_proj"
+        pair = _canonical_pair(target, 1, 2048, 2048)
+        weights.update({key: value + block for key, value in pair.items()})
+
+    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, 40, from_file=from_file)
+
+    base = next(iter(pair.values()))[0, 0].item()
+    assert {
+        round(target.adapter.down[0, 0].item() - base): target.block_index
+        for target in admission.targets
+    } == expected
+    assert [target.adapter.target for target in admission.targets] == [
+        anima_lora_target_name(block, AnimaLoraTargetFamily.SELF_ATTN_Q)
+        for block in expected.values()
+    ]
 
 
 def test_generated_mixed_payload_rejects_every_non_diffusion_target_atomically() -> (
@@ -86,7 +122,7 @@ def test_generated_mixed_payload_rejects_every_non_diffusion_target_atomically()
         weights.update(_canonical_pair(target, 1, 2, 2))
 
     with pytest.raises(AnimaLoraAdmissionError) as captured:
-        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
+        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT, from_file=True)
 
     assert len(captured.value.issues) == rejected_target_count
     assert all(
@@ -117,7 +153,9 @@ def test_generated_sd_scripts_layout_preserves_intrinsic_alpha_scale() -> None:
         ),
     }
 
-    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
+    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(
+        weights, ANIMA_BLOCK_COUNT, from_file=True
+    )
 
     assert len(admission.targets) == 1
     assert {target.block_index for target in admission.targets} == {0}
@@ -149,7 +187,7 @@ def test_admission_reports_every_format_target_block_and_shape_failure() -> None
     }
 
     with pytest.raises(AnimaLoraAdmissionError) as captured:
-        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
+        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT, from_file=True)
 
     message = str(captured.value)
     assert "before device work" in message

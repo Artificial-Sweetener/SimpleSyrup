@@ -42,7 +42,9 @@ def load_model_fixture(
     source: Any = DiffusionModelLoader().load_path(model_artifact.path, "default")
     surface = ANIMA_MODULE_SURFACE_DISCOVERY.discover(source.model.diffusion_model)
     admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(
-        load_file(str(lora_artifact.path), device="cpu"), len(surface.blocks)
+        load_file(str(lora_artifact.path), device="cpu"),
+        len(surface.blocks),
+        from_file=True,
     )
     if not admission.targets:
         raise ValueError("Anima performance adapter must expose admitted targets.")

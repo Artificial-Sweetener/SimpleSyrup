@@ -121,6 +121,31 @@ def test_plan_admission_aggregates_every_adapter_format_and_target_failure() -> 
     assert "failed before sampling" in str(captured.value)
 
 
+@pytest.mark.parametrize(
+    ("resolved", "expected_block"), [(False, 3), (True, 2)], ids=["file", "resolved"]
+)
+def test_plan_admission_matches_only_file_numbers_to_an_expanded_model(
+    resolved: bool, expected_block: int
+) -> None:
+    """Renumber a LoRA file once and trust weights ComfyUI already resolved."""
+
+    weights = _weights("self_attn.q_proj", block=2)
+    payload = (
+        RegionalLoraHostPayload(False, None, weights, None)
+        if resolved
+        else RegionalLoraHostPayload.unresolved(weights)
+    )
+    schedule = (RegionalLoraScheduleBoundary(0.0, 100.0, 1.0, 0),)
+    adaptation = RegionalLoraPlanAdaptation(_plan(schedule), (payload,))
+
+    result = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(adaptation, 40)
+
+    (admitted,) = result.adapters
+    assert [target.block_index for target in admitted.admission.targets] == [
+        expected_block
+    ]
+
+
 def test_plan_admission_requires_one_weight_mapping_per_ordered_adapter() -> None:
     """Reject an ambiguous plan-to-artifact axis before target inspection."""
 
@@ -167,10 +192,10 @@ def _plan(
     )
 
 
-def _weights(family: str) -> dict[str, torch.Tensor]:
+def _weights(family: str, *, block: int = 0) -> dict[str, torch.Tensor]:
     """Build one standard rank-one Anima adapter target."""
 
-    target = f"diffusion_model.blocks.0.{family}"
+    target = f"diffusion_model.blocks.{block}.{family}"
     return {
         f"{target}.lora_A.weight": torch.ones((1, 2048)),
         f"{target}.lora_B.weight": torch.ones((2048, 1)),

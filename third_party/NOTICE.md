@@ -41,3 +41,7 @@ SimpleSyrup's `Tile & Tag SEGS` node can download selected SmilingWolf WD tagger
 SimpleSyrup adapts the AGPL-3.0 NegPiP implementation from `pamparamm/ComfyUI-ppm` at revision `6c6c360155cace9d7091306c1b8e26d9c7438620`. The standard SD1/SDXL and Anima paths preserve PPM's ModelPatcher-based magnitude-key and signed-value behavior. The Krea 2 path extends the same signed-value rule to Krea's layered Qwen conditioning and joint text/image attention while preserving its native conditioning shape.
 
 PPM credits the original ComfyUI port to `laksjdjf/cd-tuner_negpip-ComfyUI`; SimpleSyrup records revision `938b838546cf774dc8841000996552cef52cccf3`. That port credits the original Automatic1111 WebUI implementation in `hako-mikan/sd-webui-negpip`; SimpleSyrup records revision `fb7151f327ae56195f08b30b70d459493dadedbb`.
+
+## Anima 2.9B LoRA block mapping
+
+SimpleSyrup adapts the GPL-3.0 `sparklingcoffee777/ComfyUI-Anima-2.9B-loraPatch` at revision `045f240210b52037e6dd3d8328d776463fe54b96`. It keeps the measured positions of the original 28 Anima blocks inside the 40-block Anima 2.9B model and the key-map change at ComfyUI's LoRA loader. SimpleSyrup also matches LoRAs that cover only some of the original blocks and applies the same mapping to regional LoRAs. The combined work is distributed under SimpleSyrup's AGPL-3.0-or-later license as section 13 of the GPL permits.

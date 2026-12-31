@@ -122,13 +122,15 @@ class AnimaRegionalLoraPlanAdmissionService:
 
         admitted: list[AnimaRegionalLoraAdapterAdmission] = []
         issues: list[AnimaRegionalLoraPlanAdmissionIssue] = []
-        for adapter_plan, weights in zip(
-            plan.adapters,
-            (payload.model_side_weights for payload in adaptation.adapter_payloads),
-            strict=True,
+        for adapter_plan, payload in zip(
+            plan.adapters, adaptation.adapter_payloads, strict=True
         ):
             try:
-                admission = self._classifier.admit(weights, block_count)
+                admission = self._classifier.admit(
+                    payload.model_side_weights,
+                    block_count,
+                    from_file=payload.needs_resolution,
+                )
             except AnimaLoraAdmissionError as error:
                 issues.extend(
                     AnimaRegionalLoraPlanAdmissionIssue(

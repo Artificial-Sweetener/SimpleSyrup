@@ -10,6 +10,11 @@ import re
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from ...domain.anima_lora_blocks import (
+    anima_model_block,
+    move_to_position,
+    original_block_positions,
+)
 from .anima_target_names import (
     ANIMA_LORA_TARGET_NAME_NORMALIZER,
     AnimaLoraTargetNameNormalizer,
@@ -139,15 +144,24 @@ class AnimaLoraTargetClassifier:
         self._decoder = decoder
         self._target_names = target_names
 
-    def admit(self, weights: object, block_count: int) -> AnimaLoraAdmission:
-        """Collect every failure against one loaded model before rejection."""
+    def admit(
+        self, weights: object, block_count: int, *, from_file: bool
+    ) -> AnimaLoraAdmission:
+        """Collect every failure against one loaded model before rejection.
+
+        ``from_file`` marks weights that still carry the LoRA file's own block
+        numbers instead of paths ComfyUI resolved against the loaded model.
+        """
 
         decoded = self._decoder.decode(weights)
+        adapters = tuple(self._canonical(adapter) for adapter in decoded.targets)
+        if from_file:
+            adapters = _matched_to_model(adapters, block_count)
         issues = [
             AnimaLoraAdmissionIssue(issue.key, issue.reason) for issue in decoded.issues
         ]
         targets: list[AnimaLoraTarget] = []
-        for adapter in decoded.targets:
+        for adapter in adapters:
             classified, target_issues = self._classify(adapter, block_count)
             issues.extend(target_issues)
             if classified is not None:
@@ -163,6 +177,12 @@ class AnimaLoraTargetClassifier:
             raise AnimaLoraAdmissionError(tuple(issues))
         return AnimaLoraAdmission(tuple(targets))
 
+    def _canonical(self, adapter: StandardLoraTarget) -> StandardLoraTarget:
+        """Name one decoded target by its canonical model path."""
+
+        target = self._target_names.normalize(adapter.target)
+        return adapter if target == adapter.target else replace(adapter, target=target)
+
     def _classify(
         self,
         adapter: StandardLoraTarget,
@@ -170,9 +190,6 @@ class AnimaLoraTargetClassifier:
     ) -> tuple[AnimaLoraTarget | None, tuple[AnimaLoraAdmissionIssue, ...]]:
         """Map one decoded target to an exact block, family, and feature shape."""
 
-        canonical_target = self._target_names.normalize(adapter.target)
-        if canonical_target != adapter.target:
-            adapter = replace(adapter, target=canonical_target)
         ownership = classify_anima_regional_lora_target_owner(adapter.target)
         if ownership.owner is not AnimaRegionalLoraTargetOwner.IMAGE_TRANSFORMER_BLOCK:
             assert ownership.rejection_reason is not None
@@ -223,6 +240,26 @@ class AnimaLoraTargetClassifier:
                 ),
             )
         return AnimaLoraTarget(block_index, family, adapter), ()
+
+
+def _matched_to_model(
+    adapters: tuple[StandardLoraTarget, ...], block_count: int
+) -> tuple[StandardLoraTarget, ...]:
+    """Move an original Anima LoRA to the matching blocks of the loaded model."""
+
+    blocks = {
+        block
+        for adapter in adapters
+        if (block := anima_model_block(adapter.target)) is not None
+    }
+    positions = original_block_positions(blocks, block_count)
+    if positions is None:
+        return adapters
+    return tuple(
+        replace(adapter, target=target)
+        for adapter in adapters
+        if (target := move_to_position(adapter.target, positions)) is not None
+    )
 
 
 ANIMA_LORA_TARGET_CLASSIFIER = AnimaLoraTargetClassifier()
