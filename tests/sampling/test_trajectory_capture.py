@@ -166,6 +166,49 @@ def test_incomplete_capture_fails_closed_with_chosen_algorithm() -> None:
         capture.attach({"samples": torch.ones(1, 4, 3, 4)})
 
 
+@pytest.mark.parametrize("error_type", [ValueError, TypeError, RuntimeError])
+def test_model_errors_pass_through_as_the_model_raised_them(
+    error_type: type[Exception],
+) -> None:
+    """Leave a failure inside the model unlabelled, with its own traceback."""
+    capture = TrajectoryCapture(
+        model_surface(), "euler", (0.5,), "Noise Reuse Options on 'Upscale'."
+    )
+    raised = error_type("Expected all tensors to be on the same device")
+
+    def broken_prediction(state: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
+        """Fail where a model implementation would fail."""
+        raise raised
+
+    def source(state: torch.Tensor, schedule: torch.Tensor) -> torch.Tensor:
+        """Reach the model through the observed prediction boundary."""
+        return capture.observe_prediction(broken_prediction, state, schedule[:1])
+
+    with pytest.raises(error_type) as caught:
+        capture.observe(source, torch.ones(1, 4, 3, 4), torch.tensor([1.0, 0.0]))
+    assert caught.value is raised
+    assert caught.traceback[-1].name == "broken_prediction"
+
+
+@pytest.mark.parametrize("sigma", [torch.tensor([0.5, 0.25]), torch.tensor([])])
+def test_capture_errors_inside_sampling_name_the_graph_once(
+    sigma: torch.Tensor,
+) -> None:
+    """Keep the plain-English graph sentence on failures capture itself finds."""
+    context = "Noise Reuse Options on 'Upscale' reads 'Text to Image'."
+    capture = TrajectoryCapture(model_surface(), "euler", (0.5,), context)
+
+    def source(state: torch.Tensor, schedule: torch.Tensor) -> torch.Tensor:
+        """Report a noise level that cannot be captured."""
+        return capture.observe_prediction(PredictionModel().predict, state, sigma)
+
+    with pytest.raises(ValueError, match="noise level") as caught:
+        capture.observe(source, torch.ones(2, 4, 3, 4), torch.tensor([1.0, 0.0]))
+    message = str(caught.value)
+    assert message.startswith(f"{context} Chosen source sampler: 'euler'. ")
+    assert message.count(context) == 1
+
+
 @pytest.mark.parametrize("coordinate", [0.0, -1.0, float("nan"), float("inf")])
 def test_invalid_capture_requests_fail_before_sampling(coordinate: float) -> None:
     """Reject undefined native noise levels before installing observers."""

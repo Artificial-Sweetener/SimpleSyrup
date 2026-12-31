@@ -62,7 +62,7 @@ class TrajectoryCapture:
         try:
             return self._prepare_model()
         except (TypeError, ValueError) as error:
-            raise type(error)(self._failure_message(error)) from error
+            raise self._failure(error) from error
 
     def _prepare_model(self) -> Any:
         """Derive the capture model through the authoritative patcher lifecycle."""
@@ -89,23 +89,22 @@ class TrajectoryCapture:
     def observe(
         self, executor: Any, *arguments: Any, **keyword_arguments: Any
     ) -> torch.Tensor:
-        """Scope observations to one unchanged native sampler execution and endpoint."""
-        try:
-            return self._observe(executor, *arguments, **keyword_arguments)
-        except (TypeError, ValueError) as error:
-            raise type(error)(self._failure_message(error)) from error
+        """Scope observations to one unchanged native sampler execution and endpoint.
 
-    def _observe(
-        self, executor: Any, *arguments: Any, **keyword_arguments: Any
-    ) -> torch.Tensor:
-        """Retain actual states and release observation scope on every exit."""
+        Only capture's own failures name the noise-reuse graph. Errors from the
+        sampler, the model or other nodes' patches pass through unchanged.
+        """
         schedule = (
             arguments[1] if len(arguments) > 1 else keyword_arguments.get("sigmas")
         )
         if not isinstance(schedule, torch.Tensor) or schedule.ndim != 1:
-            raise ValueError("The original sampler did not provide its noise schedule.")
+            raise self._failure(
+                ValueError("The original sampler did not provide its noise schedule.")
+            )
         if not bool(torch.isfinite(schedule).all()) or bool((schedule < 0).any()):
-            raise ValueError("The original sampler provided an invalid noise schedule.")
+            raise self._failure(
+                ValueError("The original sampler provided an invalid noise schedule.")
+            )
         self.states.clear()
         self.clean = None
         self.schedule = schedule.detach().float().cpu().clone()
@@ -113,7 +112,9 @@ class TrajectoryCapture:
         try:
             result = executor(*arguments, **keyword_arguments)
             if not isinstance(result, torch.Tensor):
-                raise TypeError("The original sampler did not return a latent tensor.")
+                raise self._failure(
+                    TypeError("The original sampler did not return a latent tensor.")
+                )
             self.clean = result.detach().float().cpu().clone()
             return result
         finally:
@@ -133,23 +134,27 @@ class TrajectoryCapture:
             if not isinstance(state, torch.Tensor) or not isinstance(
                 sigma, torch.Tensor
             ):
-                raise TypeError("The original sampler did not expose its noisy latent.")
+                raise self._failure(
+                    TypeError("The original sampler did not expose its noisy latent.")
+                )
             values = sigma.detach().float().flatten()
             if values.numel() == 0 or not bool(torch.isfinite(values).all()):
-                raise ValueError(
-                    "The original sampler reported an invalid noise level."
+                raise self._failure(
+                    ValueError("The original sampler reported an invalid noise level.")
                 )
             if not bool((values == values[0]).all()):
-                raise ValueError(
-                    "Noise reuse requires one source noise level per batch."
+                raise self._failure(
+                    ValueError("Noise reuse requires one source noise level per batch.")
                 )
             coordinate = float(values[0])
             if coordinate > 0:
                 self._record(state, coordinate)
         result = executor(*arguments, **keyword_arguments)
         if not isinstance(result, torch.Tensor):
-            raise TypeError(
-                "The original sampler's model returned an invalid prediction."
+            raise self._failure(
+                TypeError(
+                    "The original sampler's model returned an invalid prediction."
+                )
             )
         return result
 
@@ -167,8 +172,10 @@ class TrajectoryCapture:
             if selected is None:
                 selected = state.detach().float().cpu().clone()
                 if not bool(torch.isfinite(selected).all()):
-                    raise ValueError(
-                        "The original sampler produced an invalid noisy latent."
+                    raise self._failure(
+                        ValueError(
+                            "The original sampler produced an invalid noisy latent."
+                        )
                     )
             self.states[requested] = ObservedSamplingState(coordinate, selected)
 
@@ -177,10 +184,10 @@ class TrajectoryCapture:
         try:
             return self._attach(latent)
         except (TypeError, ValueError) as error:
-            raise type(error)(self._failure_message(error)) from error
+            raise self._failure(error) from error
 
-    def _failure_message(self, error: Exception) -> str:
-        """Identify the graph reach-through and selected algorithm in plain English."""
+    def _failure(self, error: TypeError | ValueError) -> TypeError | ValueError:
+        """Name the graph reach-through and selected algorithm in plain English."""
         LOGGER.error(
             "Source noise handoff failed",
             extra={
@@ -190,10 +197,10 @@ class TrajectoryCapture:
                 "reason": str(error),
             },
         )
-        return (
+        return type(error)(
             f"{self.graph_context} Chosen source sampler: '{self.sampler_name}'. "
-            f"{error}"
-        ).strip()
+            f"{error}".strip()
+        )
 
     def _attach(self, latent: dict[str, Any]) -> dict[str, Any]:
         """Associate observations with their source output and parameterization."""
