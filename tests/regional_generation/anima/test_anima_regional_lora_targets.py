@@ -10,7 +10,6 @@ import pytest
 import torch
 
 from simple_syrup.runtime.regional_lora.anima_targets import (
-    ANIMA_BLOCK_COUNT,
     ANIMA_LORA_TARGET_CLASSIFIER,
     AnimaLoraAdmissionError,
     AnimaLoraTargetFamily,
@@ -21,6 +20,8 @@ from simple_syrup.runtime.regional_lora.standard_adapter import (
     STANDARD_LORA_ADAPTER_DECODER,
 )
 
+from .support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
+
 
 def test_generated_full_surface_admits_every_block_and_family() -> None:
     """Require complete classification of the architecture-owned target surface."""
@@ -28,7 +29,7 @@ def test_generated_full_surface_admits_every_block_and_family() -> None:
     weights = _complete_anima_weights(rank=1)
     source_ids = {key: id(value) for key, value in weights.items()}
 
-    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights)
+    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
 
     assert len(admission.targets) == ANIMA_BLOCK_COUNT * len(AnimaLoraTargetFamily)
     assert {target.block_index for target in admission.targets} == set(
@@ -39,6 +40,34 @@ def test_generated_full_surface_admits_every_block_and_family() -> None:
     assert all(target.adapter.down.device.type == "cpu" for target in admission.targets)
     assert all(target.adapter.up.device.type == "cpu" for target in admission.targets)
     assert {key: id(value) for key, value in weights.items()} == source_ids
+
+
+@pytest.mark.parametrize("block_count", [40, 28])
+def test_admitted_blocks_follow_the_loaded_model(block_count: int) -> None:
+    """Admit the last block a model has and reject the first it does not have."""
+
+    family = AnimaLoraTargetFamily.SELF_ATTN_Q
+    input_features, output_features = expected_anima_lora_features(family)
+
+    def weights_for(block_index: int) -> dict[str, torch.Tensor]:
+        """Build one adapter pair for a single block."""
+
+        return _canonical_pair(
+            anima_lora_target_name(block_index, family),
+            1,
+            input_features,
+            output_features,
+        )
+
+    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(
+        weights_for(block_count - 1), block_count
+    )
+    assert [target.block_index for target in admission.targets] == [block_count - 1]
+    with pytest.raises(
+        AnimaLoraAdmissionError,
+        match=f"block {block_count}, but this model has {block_count} blocks",
+    ):
+        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights_for(block_count), block_count)
 
 
 def test_generated_mixed_payload_rejects_every_non_diffusion_target_atomically() -> (
@@ -57,7 +86,7 @@ def test_generated_mixed_payload_rejects_every_non_diffusion_target_atomically()
         weights.update(_canonical_pair(target, 1, 2, 2))
 
     with pytest.raises(AnimaLoraAdmissionError) as captured:
-        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights)
+        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
 
     assert len(captured.value.issues) == rejected_target_count
     assert all(
@@ -88,7 +117,7 @@ def test_generated_sd_scripts_layout_preserves_intrinsic_alpha_scale() -> None:
         ),
     }
 
-    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights)
+    admission = ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
 
     assert len(admission.targets) == 1
     assert {target.block_index for target in admission.targets} == {0}
@@ -120,7 +149,7 @@ def test_admission_reports_every_format_target_block_and_shape_failure() -> None
     }
 
     with pytest.raises(AnimaLoraAdmissionError) as captured:
-        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights)
+        ANIMA_LORA_TARGET_CLASSIFIER.admit(weights, ANIMA_BLOCK_COUNT)
 
     message = str(captured.value)
     assert "before device work" in message

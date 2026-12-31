@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -147,15 +148,19 @@ class AlternateLoaderRecipe:
             return NVFP4_MIXED_PROFILE
         raise ValueError("unsupported profile")
 
-    def policy_for(
+    def assign_formats(
         self,
-        tensor: TensorDescriptor,
+        tensors: Sequence[TensorDescriptor],
         profile: QuantizationProfile,
-    ) -> QuantizationFormat | None:
+    ) -> dict[str, QuantizationFormat]:
         """Select matrices for the illustrative future loader."""
 
         del profile
-        return QuantizationFormat.NVFP4 if len(tensor.shape) == 2 else None
+        return {
+            tensor.name: QuantizationFormat.NVFP4
+            for tensor in tensors
+            if len(tensor.shape) == 2
+        }
 
 
 def test_resolver_generates_once_then_uses_the_global_cache(

@@ -85,7 +85,6 @@ from simple_syrup.runtime.regional_lora.anima_self_attention import (
     AnimaRegionalSelfAttentionPatch,
 )
 from simple_syrup.runtime.regional_lora.anima_targets import (
-    ANIMA_BLOCK_COUNT,
     AnimaLoraAdmission,
     AnimaLoraTarget,
     AnimaLoraTargetFamily,
@@ -101,6 +100,7 @@ from simple_syrup.runtime.regional_lora.standard_adapter import StandardLoraTarg
 from ..regional.support.regional_attention_test_values import (
     single_entry_regions,
 )
+from .support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 
 
 class _AnimaModelRoot(nn.Module):

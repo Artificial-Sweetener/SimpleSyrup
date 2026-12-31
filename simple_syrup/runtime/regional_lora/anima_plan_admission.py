@@ -112,6 +112,7 @@ class AnimaRegionalLoraPlanAdmissionService:
     def admit(
         self,
         adaptation: RegionalLoraPlanAdaptation,
+        block_count: int,
     ) -> AnimaRegionalLoraPlanAdmission:
         """Reject every invalid adapter before returning any admitted plan."""
 
@@ -127,7 +128,7 @@ class AnimaRegionalLoraPlanAdmissionService:
             strict=True,
         ):
             try:
-                admission = self._classifier.admit(weights)
+                admission = self._classifier.admit(weights, block_count)
             except AnimaLoraAdmissionError as error:
                 issues.extend(
                     AnimaRegionalLoraPlanAdmissionIssue(

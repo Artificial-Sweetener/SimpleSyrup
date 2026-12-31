@@ -10,7 +10,7 @@ import comfy.ops
 import torch
 from comfy.ldm.anima.model import Anima
 
-from simple_syrup.runtime.regional_lora.anima_targets import ANIMA_BLOCK_COUNT
+from .anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 
 
 def meta_anima_model() -> Anima:

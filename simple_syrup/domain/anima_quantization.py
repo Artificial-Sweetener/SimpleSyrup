@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .model_quantization import (
@@ -50,7 +51,7 @@ _PROFILES = (
 _MAIN_BLOCK_PATTERN = re.compile(
     r"(?:^|\.)(?:net|diffusion_model)\.blocks\.(?P<index>\d+)\."
 )
-_PROTECTED_BLOCKS = {0, 1, 27}
+_PROTECTED_LEADING_BLOCKS = frozenset({0, 1})
 _FLOAT_DTYPES = {"F16", "BF16", "F32", "F64"}
 
 
@@ -59,7 +60,7 @@ class AnimaQuantizationRecipe:
     """Assign formats only within Anima's quality-safe DiT block envelope."""
 
     model_family: str = "Anima"
-    version: int = 2
+    version: int = 3
 
     @property
     def profiles(self) -> tuple[QuantizationProfile, ...]:
@@ -76,36 +77,58 @@ class AnimaQuantizationRecipe:
         valid = ", ".join(profile.label for profile in self.profiles)
         raise ValueError(f"quantization profile must be one of: {valid}.")
 
-    def policy_for(
+    def assign_formats(
         self,
-        tensor: TensorDescriptor,
+        tensors: Sequence[TensorDescriptor],
         profile: QuantizationProfile,
-    ) -> QuantizationFormat | None:
-        """Return Anima's per-tensor format while preserving sensitive layers."""
+    ) -> dict[str, QuantizationFormat]:
+        """Quantize inner-block matrices; keep the first two and last blocks intact."""
 
         if profile not in self.profiles:
             raise ValueError(
                 f"Unknown Anima quantization profile '{profile.profile_id}'."
             )
-        if profile.is_original or not _is_matrix_weight(tensor):
-            return None
-        if "llm_adapter" in tensor.name or "adaln_modulation" in tensor.name:
-            return None
-        block_match = _MAIN_BLOCK_PATTERN.search(tensor.name)
-        if block_match is None:
-            return None
-        if int(block_match.group("index")) in _PROTECTED_BLOCKS:
-            return None
-        if profile.profile_id == NVFP4_MIXED_PROFILE.profile_id:
-            if "v_proj" in tensor.name or ".mlp." in tensor.name:
-                return QuantizationFormat.FP8_E4M3
-            if any(
-                projection in tensor.name
-                for projection in ("q_proj", "k_proj", "output_proj")
-            ):
-                return QuantizationFormat.NVFP4
-            return None
+        if profile.is_original:
+            return {}
+        blocks = {
+            tensor.name: int(match.group("index"))
+            for tensor in tensors
+            if (match := _MAIN_BLOCK_PATTERN.search(tensor.name)) is not None
+        }
+        protected = _PROTECTED_LEADING_BLOCKS | {max(blocks.values(), default=0)}
+        assigned: dict[str, QuantizationFormat] = {}
+        for tensor in tensors:
+            block = blocks.get(tensor.name)
+            if block is None or block in protected or not _is_eligible(tensor):
+                continue
+            quantization_format = _inner_block_format(tensor.name, profile)
+            if quantization_format is not None:
+                assigned[tensor.name] = quantization_format
+        return assigned
+
+
+def _inner_block_format(
+    name: str, profile: QuantizationProfile
+) -> QuantizationFormat | None:
+    """Return one profile's format for an eligible inner-block matrix."""
+
+    if profile.profile_id != NVFP4_MIXED_PROFILE.profile_id:
         return next(iter(profile.required_formats))
+    if "v_proj" in name or ".mlp." in name:
+        return QuantizationFormat.FP8_E4M3
+    if any(projection in name for projection in ("q_proj", "k_proj", "output_proj")):
+        return QuantizationFormat.NVFP4
+    return None
+
+
+def _is_eligible(tensor: TensorDescriptor) -> bool:
+    """Exclude non-matrix weights and layers whose precision drives quality."""
+
+    return (
+        _is_matrix_weight(tensor)
+        and "llm_adapter" not in tensor.name
+        and "adaln_modulation" not in tensor.name
+    )
 
 
 def _is_matrix_weight(tensor: TensorDescriptor) -> bool:

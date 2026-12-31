@@ -36,11 +36,12 @@ from simple_syrup.runtime.regional_lora.anima_module_surface import (
     ANIMA_MODULE_SURFACE_DISCOVERY,
     AnimaModuleSurface,
 )
-from simple_syrup.runtime.regional_lora.anima_targets import ANIMA_BLOCK_COUNT
 from simple_syrup.runtime.spatial_model_arguments import (
     SIMPLE_SYRUP_TRANSFORMER_NAMESPACE,
     SPATIAL_BATCH_LAYOUT_KEY,
 )
+
+from .support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 
 
 class _RecordingExecutor:

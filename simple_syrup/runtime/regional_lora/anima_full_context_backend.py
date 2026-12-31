@@ -54,7 +54,10 @@ class FullContextAnimaAttentionBackend:
             raise TypeError("Anima backend requires a regional LoRA adaptation.")
         if negpip is not None and not isinstance(negpip, PpmNegpipInterop):
             raise TypeError("Anima backend NegPiP state has an invalid type.")
-        admitted = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(adaptation)
+        surface = ANIMA_MODEL_PATCHER_SURFACE_RESOLVER.resolve(model)
+        admitted = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(
+            adaptation, len(surface.blocks)
+        )
         template = build_regional_attention_template(
             processed_plan,
             latent_batch_size=latent_batch_size,
@@ -80,7 +83,6 @@ class FullContextAnimaAttentionBackend:
         composition = (
             None if not executions else AnimaRegionalLoraComposition(executions)
         )
-        surface = ANIMA_MODEL_PATCHER_SURFACE_RESOLVER.resolve(model)
         mutations = (
             anima_attention_context_wrapper_mutation(
                 surface,

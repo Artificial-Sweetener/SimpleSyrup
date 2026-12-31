@@ -50,7 +50,6 @@ from simple_syrup.runtime.regional_lora.anima_schedule_context import (
     AnimaRegionalLoraScheduleContext,
 )
 from simple_syrup.runtime.regional_lora.anima_targets import (
-    ANIMA_BLOCK_COUNT,
     AnimaLoraAdmission,
     AnimaLoraTarget,
     AnimaLoraTargetFamily,
@@ -74,6 +73,7 @@ from ..regional.support.regional_lora_test_values import (
 from .support.anima_branch_test_values import (
     uniform_branch_invocation,
 )
+from .support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 
 _SELF_FAMILIES = frozenset(
     family for family in AnimaLoraTargetFamily if family.value.startswith("self_attn")

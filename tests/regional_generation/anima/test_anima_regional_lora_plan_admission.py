@@ -58,7 +58,7 @@ def test_plan_admission_preserves_supported_static_and_scheduled_adapters() -> N
         model=_Model(),
     )
 
-    result = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(adaptation)
+    result = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(adaptation, 28)
 
     assert result.plan is adaptation.plan
     assert (
@@ -104,7 +104,8 @@ def test_plan_admission_aggregates_every_adapter_format_and_target_failure() -> 
                     RegionalLoraHostPayload.unresolved(weights)
                     for weights in ({}, converted_model_patch, unsupported_target)
                 ),
-            )
+            ),
+            28,
         )
 
     issues = captured.value.issues
@@ -128,7 +129,7 @@ def test_plan_admission_requires_one_weight_mapping_per_ordered_adapter() -> Non
     with pytest.raises(ValueError, match="one host payload"):
         RegionalLoraPlanAdaptation(plan, ())
     with pytest.raises(TypeError, match="requires an adaptation"):
-        ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(cast(Any, plan))
+        ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(cast(Any, plan), 28)
 
 
 def test_empty_plan_admission_is_exact_and_empty() -> None:
@@ -137,7 +138,7 @@ def test_empty_plan_admission_is_exact_and_empty() -> None:
     plan = RegionalLoraPlan(())
 
     result = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(
-        RegionalLoraPlanAdaptation(plan, ())
+        RegionalLoraPlanAdaptation(plan, ()), 28
     )
 
     assert result.plan is plan

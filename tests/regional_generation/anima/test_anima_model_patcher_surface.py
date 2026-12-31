@@ -23,9 +23,9 @@ from simple_syrup.runtime.regional_lora.anima_module_surface import (
     AnimaModuleSurfaceDiscovery,
     AnimaModuleSurfaceError,
 )
-from simple_syrup.runtime.regional_lora.anima_targets import ANIMA_BLOCK_COUNT
 
 from .support.anima_module_surface_fixtures import (
+    ANIMA_BLOCK_COUNT,
     installed_meta_anima,
 )
 

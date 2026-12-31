@@ -117,6 +117,7 @@ def test_quantizer_streams_eligible_tensors_and_preserves_anima_policy(
             "net.blocks.0.attn.q_proj.weight": torch.randn(4, 4, dtype=torch.bfloat16),
             "net.blocks.2.attn.q_proj.weight": torch.randn(4, 4, dtype=torch.bfloat16),
             "net.blocks.2.attn.q_proj.bias": torch.randn(4, dtype=torch.bfloat16),
+            "net.blocks.3.attn.q_proj.weight": torch.randn(4, 4, dtype=torch.bfloat16),
         },
         str(source_path),
         metadata={"source": "test"},
@@ -146,7 +147,7 @@ def test_quantizer_streams_eligible_tensors_and_preserves_anima_policy(
     )
 
     assert result.quantized_tensor_count == 1
-    assert result.preserved_tensor_count == 2
+    assert result.preserved_tensor_count == 3
     assert progress.updates
     assert dtype_registry.validated_paths == [destination]
     assert dtype_registry.validated_formats == [QuantizationFormat.NVFP4]
@@ -157,6 +158,7 @@ def test_quantizer_streams_eligible_tensors_and_preserves_anima_policy(
             "net.blocks.2.attn.q_proj.comfy_quant",
             "net.blocks.2.attn.q_proj.weight",
             "net.blocks.2.attn.q_proj.weight_scale",
+            "net.blocks.3.attn.q_proj.weight",
         }
         assert (
             checkpoint.get_tensor("net.blocks.0.attn.q_proj.weight").dtype
@@ -170,7 +172,7 @@ def test_quantizer_streams_eligible_tensors_and_preserves_anima_policy(
             "simple_syrup.profile_version": "3",
             "simple_syrup.quantization_formats": "float8_e4m3fn,nvfp4",
             "simple_syrup.quantization_profile": "nvfp4-mixed",
-            "simple_syrup.recipe_version": "2",
+            "simple_syrup.recipe_version": "3",
             "simple_syrup.source_model": "Anima/anima.safetensors",
             "simple_syrup.source_sha256": source.sha256,
         }
@@ -286,7 +288,12 @@ def test_native_nvfp4_generation_uses_comfy_scale_layout(tmp_path: Path) -> None
     source_path = tmp_path / "native-anima.safetensors"
     destination = tmp_path / "native-nvfp4.safetensors"
     save_file(
-        {"net.blocks.2.attn.q_proj.weight": torch.randn(16, 16, dtype=torch.bfloat16)},
+        {
+            f"net.blocks.{index}.attn.q_proj.weight": torch.randn(
+                16, 16, dtype=torch.bfloat16
+            )
+            for index in (2, 3)
+        },
         str(source_path),
     )
     source = _identity(source_path)
@@ -317,6 +324,7 @@ def test_native_nvfp4_generation_uses_comfy_scale_layout(tmp_path: Path) -> None
     state_dict = {
         key.removeprefix("net.blocks.2.attn.q_proj."): value
         for key, value in load_file(str(destination)).items()
+        if key.startswith("net.blocks.2.")
     }
     operations = comfy.ops.mixed_precision_ops(
         {"mixed_ops": True}, compute_dtype=torch.bfloat16
@@ -350,7 +358,12 @@ def test_native_mxfp8_generation_reloads_through_aimdo(tmp_path: Path) -> None:
     source_path = tmp_path / "native-mxfp8-source.safetensors"
     destination = tmp_path / "native-mxfp8.safetensors"
     save_file(
-        {"net.blocks.14.attn.q_proj.weight": torch.randn(32, 32, dtype=torch.bfloat16)},
+        {
+            f"net.blocks.{index}.attn.q_proj.weight": torch.randn(
+                32, 32, dtype=torch.bfloat16
+            )
+            for index in (14, 27)
+        },
         str(source_path),
     )
     source = _identity(source_path)
@@ -389,6 +402,9 @@ def test_native_recommended_profile_serializes_both_formats(tmp_path: Path) -> N
                 32, 32, dtype=torch.bfloat16
             ),
             "net.blocks.14.attn.v_proj.weight": torch.randn(
+                32, 32, dtype=torch.bfloat16
+            ),
+            "net.blocks.27.attn.q_proj.weight": torch.randn(
                 32, 32, dtype=torch.bfloat16
             ),
         },

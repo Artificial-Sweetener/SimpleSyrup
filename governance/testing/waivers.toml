@@ -27,7 +27,7 @@ candidates = [
   "OPTIONAL001|tests/models/loading/test_checkpoint_quantizer.py|<module>:optional-proof:5",
 ]
 paths = ["tests/models/loading/test_checkpoint_quantizer.py"]
-fingerprint = "sha256:bc2bee06ddb6cf41ba66497855e7349e5aa5dd5292f732284a812a615fa65c49"
+fingerprint = "sha256:053066001a2cc535a144110d8b5083ca463195eb4498387b399e8fd8346efc69"
 rationale = "These proofs exercise installed ComfyUI NVFP4/MXFP8 kernels, GPU compute capability, and optional comfy-aimdo reload behavior. CPU fake-boundary tests in the same module always run; only the native serialization contracts are skipped when their external runtime or hardware capability does not exist."
 issue = "chore:SSY-TEST-WAIVER-C002"
 review_by = 2027-03-31
@@ -53,7 +53,7 @@ disposition = "platform_native"
 rule = "OPTIONAL001"
 candidates = ["OPTIONAL001|tests/regional_generation/anima/test_anima_quantization_workflow.py|<module>:optional-proof:1"]
 paths = ["tests/regional_generation/anima/test_anima_quantization_workflow.py"]
-fingerprint = "sha256:ff02416ea8c16112605b221975425a6f88013f66e2a8bc66bdc2d1a0ecfa5053"
+fingerprint = "sha256:deb50d28b5d5d1db1110476df35c431cc6625832c9f5469afe6989ade2a13275"
 rationale = "The workflow proof intentionally uses the installed ComfyUI NVFP4 implementation and the active GPU's native compute support before loading the generated Anima artifact. It remains optional only where that hardware capability is absent; the portable resolver and policy tests still run everywhere."
 issue = "chore:SSY-TEST-WAIVER-C004"
 review_by = 2027-03-31
@@ -66,7 +66,7 @@ disposition = "platform_native"
 rule = "OPTIONAL001"
 candidates = ["OPTIONAL001|tests/regional_generation/anima/test_anima_regional_model_smoke.py|<module>:optional-proof:1"]
 paths = ["tests/regional_generation/anima/test_anima_regional_model_smoke.py"]
-fingerprint = "sha256:73b3bde9d6009b71608aec73dde862d963a3a723d5ad5d57c130428a4c1511c6"
+fingerprint = "sha256:96485b440985807e22cd5ae92a2da8ee53c379f999f2899f501ff3e71ec239ca"
 rationale = "This smoke test constructs the installed Comfy Anima model and executes its complete patched forward on CUDA tensors. It proves the native device/runtime integration and is skipped only without CUDA; deterministic component and surface contracts cover the same code boundaries on every host."
 issue = "chore:SSY-TEST-WAIVER-C005"
 review_by = 2027-03-31

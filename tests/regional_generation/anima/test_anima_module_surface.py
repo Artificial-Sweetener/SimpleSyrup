@@ -21,13 +21,13 @@ from simple_syrup.runtime.regional_lora.anima_module_surface import (
     AnimaModuleSurfaceError,
 )
 from simple_syrup.runtime.regional_lora.anima_targets import (
-    ANIMA_BLOCK_COUNT,
     AnimaLoraTargetFamily,
     anima_lora_target_name,
     expected_anima_lora_features,
 )
 
 from .support.anima_module_surface_fixtures import (
+    ANIMA_BLOCK_COUNT,
     installed_meta_anima,
 )
 
@@ -79,6 +79,16 @@ def test_discovers_all_installed_blocks_and_lora_targets_read_only(
         Attention.forward,
         GPT2FeedForward.forward,
     ) == class_forwards_before
+
+
+@pytest.mark.parametrize("block_count", [1, 40])
+def test_discovers_every_block_the_loaded_model_has(block_count: int) -> None:
+    """Follow the model's own depth, as larger Anima checkpoints add blocks."""
+
+    surface = ANIMA_MODULE_SURFACE_DISCOVERY.discover(installed_meta_anima(block_count))
+
+    assert [block.block_index for block in surface.blocks] == list(range(block_count))
+    assert len(surface.lora_targets) == block_count * len(AnimaLoraTargetFamily)
 
 
 def test_descriptors_retain_exact_installed_owners_and_shapes(

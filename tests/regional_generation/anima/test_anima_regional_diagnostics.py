@@ -58,7 +58,6 @@ from simple_syrup.runtime.regional_lora.anima_module_surface import (
     AnimaModuleSurface,
 )
 from simple_syrup.runtime.regional_lora.anima_targets import (
-    ANIMA_BLOCK_COUNT,
     AnimaLoraAdmission,
     AnimaLoraTarget,
 )
@@ -75,6 +74,7 @@ from simple_syrup.runtime.regional_lora_schedule_resolution import (
 from ..regional.support.regional_lora_test_values import (
     static_lora_schedule,
 )
+from .support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 
 
 class _RecordingExecutor:

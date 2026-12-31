@@ -17,7 +17,6 @@ from torch import nn
 
 from .anima_attention_qkv import AnimaAttentionQkvAdapter
 from .anima_targets import (
-    ANIMA_BLOCK_COUNT,
     AnimaLoraTargetFamily,
     anima_lora_target_name,
     expected_anima_lora_features,
@@ -142,6 +141,7 @@ class AnimaModuleSurfaceDiscovery:
         )
         self._validate_model_configuration(model, issues)
 
+        block_count = getattr(model, "num_blocks", None)
         raw_blocks = getattr(model, "blocks", None)
         if not isinstance(raw_blocks, nn.ModuleList):
             issues.append(
@@ -151,11 +151,11 @@ class AnimaModuleSurfaceDiscovery:
                 )
             )
             raise AnimaModuleSurfaceError(tuple(issues))
-        if len(raw_blocks) != ANIMA_BLOCK_COUNT:
+        if len(raw_blocks) != block_count:
             issues.append(
                 AnimaModuleSurfaceIssue(
                     "diffusion_model.blocks",
-                    f"expected {ANIMA_BLOCK_COUNT} blocks, observed {len(raw_blocks)}",
+                    f"expected {block_count} blocks, observed {len(raw_blocks)}",
                 )
             )
 
@@ -171,7 +171,7 @@ class AnimaModuleSurfaceDiscovery:
         self._validate_target_inventory(model, discovered_targets, issues)
         if issues:
             raise AnimaModuleSurfaceError(tuple(issues))
-        expected_target_count = ANIMA_BLOCK_COUNT * len(AnimaLoraTargetFamily)
+        expected_target_count = len(raw_blocks) * len(AnimaLoraTargetFamily)
         if len(discovered_targets) != expected_target_count:
             raise AnimaModuleSurfaceError(
                 (
@@ -227,7 +227,6 @@ class AnimaModuleSurfaceDiscovery:
 
         expected_values = {
             "model_channels": 2048,
-            "num_blocks": ANIMA_BLOCK_COUNT,
             "num_heads": 16,
             "adaln_lora_dim": 256,
             "use_adaln_lora": True,

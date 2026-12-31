@@ -109,17 +109,14 @@ class SafetensorsCheckpointQuantizer:
                     "as the source."
                 )
             metadata = dict(source_checkpoint.metadata() or {})
+            descriptors = [_describe_tensor(source_checkpoint, key) for key in keys]
+            formats = recipe.assign_formats(descriptors, profile)
             with torch.inference_mode():
-                for key in keys:
-                    tensor_slice = source_checkpoint.get_slice(key)
-                    descriptor = TensorDescriptor(
-                        name=key,
-                        shape=tuple(tensor_slice.get_shape()),
-                        dtype_name=tensor_slice.get_dtype(),
-                    )
+                for descriptor in descriptors:
+                    key = descriptor.name
                     tensor_bytes = _storage_bytes(descriptor)
                     tensor = source_checkpoint.get_tensor(key)
-                    quantization_format = recipe.policy_for(descriptor, profile)
+                    quantization_format = formats.get(key)
                     if quantization_format is not None:
                         device_tensor = tensor.to(device=device).contiguous()
                         quantized = quant_ops.QuantizedTensor.from_float(
@@ -249,6 +246,17 @@ def _resolve_layouts(
             )
         layouts[quantization_format] = layout_name
     return layouts
+
+
+def _describe_tensor(checkpoint: Any, key: str) -> TensorDescriptor:
+    """Read one tensor's shape and type without loading its values."""
+
+    tensor_slice = checkpoint.get_slice(key)
+    return TensorDescriptor(
+        name=key,
+        shape=tuple(tensor_slice.get_shape()),
+        dtype_name=tensor_slice.get_dtype(),
+    )
 
 
 def _storage_bytes(tensor: TensorDescriptor) -> int:

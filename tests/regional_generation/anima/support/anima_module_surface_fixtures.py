@@ -10,10 +10,10 @@ import comfy.ops
 import torch
 from comfy.ldm.anima.model import Anima
 
-from simple_syrup.runtime.regional_lora.anima_targets import ANIMA_BLOCK_COUNT
+ANIMA_BLOCK_COUNT = 28
 
 
-def installed_meta_anima() -> Anima:
+def installed_meta_anima(block_count: int = ANIMA_BLOCK_COUNT) -> Anima:
     """Return the real installed Anima graph with allocation-free meta weights."""
 
     return Anima(
@@ -25,7 +25,7 @@ def installed_meta_anima() -> Anima:
         patch_spatial=2,
         patch_temporal=1,
         model_channels=2048,
-        num_blocks=ANIMA_BLOCK_COUNT,
+        num_blocks=block_count,
         num_heads=16,
         mlp_ratio=4.0,
         crossattn_emb_channels=1024,

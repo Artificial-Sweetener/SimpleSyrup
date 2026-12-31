@@ -61,8 +61,20 @@ def test_anima_profiles_preserve_quality_sensitive_weights(
 
     recipe = AnimaQuantizationRecipe()
     selected = recipe.profile_from_selection(profile.profile_id)
+    tensors = [TensorDescriptor(name, (16, 16), "BF16"), _block_weight(27)]
 
-    assert recipe.policy_for(TensorDescriptor(name, (16, 16), "BF16"), selected) is None
+    assert recipe.assign_formats(tensors, selected) == {}
+
+
+@pytest.mark.parametrize("block_count", [28, 40])
+def test_anima_profiles_protect_the_outer_blocks_of_any_depth(block_count: int) -> None:
+    """The last block stays at source precision however many blocks a file has."""
+
+    tensors = [_block_weight(index) for index in range(block_count)]
+
+    assigned = AnimaQuantizationRecipe().assign_formats(tensors, FP8_E4M3_PROFILE)
+
+    assert list(assigned) == [tensor.name for tensor in tensors[2:-1]]
 
 
 def test_anima_mixed_profile_assigns_projection_specific_formats() -> None:
@@ -71,10 +83,13 @@ def test_anima_mixed_profile_assigns_projection_specific_formats() -> None:
     recipe = AnimaQuantizationRecipe()
 
     def assigned(name: str) -> QuantizationFormat | None:
-        return recipe.policy_for(
-            TensorDescriptor(f"net.blocks.14.{name}.weight", (16, 16), "BF16"),
-            NVFP4_MIXED_PROFILE,
+        """Return one middle-block projection's format."""
+
+        tensor = TensorDescriptor(f"net.blocks.14.{name}.weight", (16, 16), "BF16")
+        formats = recipe.assign_formats(
+            [tensor, _block_weight(27)], NVFP4_MIXED_PROFILE
         )
+        return formats.get(tensor.name)
 
     assert assigned("attn.q_proj") is QuantizationFormat.NVFP4
     assert assigned("attn.k_proj") is QuantizationFormat.NVFP4
@@ -104,4 +119,14 @@ def test_uniform_profiles_quantize_only_eligible_middle_block_matrices(
         "BF16",
     )
 
-    assert AnimaQuantizationRecipe().policy_for(descriptor, profile) is expected
+    formats = AnimaQuantizationRecipe().assign_formats(
+        [descriptor, _block_weight(27)], profile
+    )
+
+    assert formats == {descriptor.name: expected}
+
+
+def _block_weight(index: int) -> TensorDescriptor:
+    """Describe one eligible projection in a numbered block."""
+
+    return TensorDescriptor(f"net.blocks.{index}.attn.q_proj.weight", (16, 16), "BF16")

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -74,9 +75,9 @@ class ModelQuantizationRecipe(Protocol):
     def profile_from_selection(self, selection: str) -> QuantizationProfile:
         """Parse a workflow selection into a recipe-owned profile."""
 
-    def policy_for(
+    def assign_formats(
         self,
-        tensor: TensorDescriptor,
+        tensors: Sequence[TensorDescriptor],
         profile: QuantizationProfile,
-    ) -> QuantizationFormat | None:
-        """Return the tensor format or ``None`` to preserve source precision."""
+    ) -> dict[str, QuantizationFormat]:
+        """Map one checkpoint's tensors to formats, omitting those kept as they are."""

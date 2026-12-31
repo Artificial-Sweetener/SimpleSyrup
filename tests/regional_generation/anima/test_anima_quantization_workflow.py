@@ -164,6 +164,9 @@ def test_simple_load_anima_generates_and_reuses_native_nvfp4_cache(
             "net.blocks.0.attn.q_proj.weight": torch.randn(
                 16, 16, dtype=torch.bfloat16
             ),
+            "net.blocks.3.attn.q_proj.weight": torch.randn(
+                16, 16, dtype=torch.bfloat16
+            ),
         },
         str(diffusion_path),
     )

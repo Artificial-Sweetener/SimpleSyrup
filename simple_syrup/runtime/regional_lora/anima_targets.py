@@ -25,7 +25,6 @@ from .standard_adapter import (
 )
 
 _TARGET_PATTERN = re.compile(r"^diffusion_model\.blocks\.(\d+)\.(.+)$")
-ANIMA_BLOCK_COUNT = 28
 
 
 class AnimaLoraTargetFamily(StrEnum):
@@ -75,8 +74,8 @@ def anima_lora_target_name(
 ) -> str:
     """Build one canonical admitted Anima diffusion target name."""
 
-    if not 0 <= block_index < ANIMA_BLOCK_COUNT:
-        raise ValueError("Anima block index must be between 0 and 27")
+    if block_index < 0:
+        raise ValueError("Anima block index must not be negative")
     return f"diffusion_model.blocks.{block_index}.{family.value}"
 
 
@@ -140,8 +139,8 @@ class AnimaLoraTargetClassifier:
         self._decoder = decoder
         self._target_names = target_names
 
-    def admit(self, weights: object) -> AnimaLoraAdmission:
-        """Collect all format, target, and dimension failures before rejection."""
+    def admit(self, weights: object, block_count: int) -> AnimaLoraAdmission:
+        """Collect every failure against one loaded model before rejection."""
 
         decoded = self._decoder.decode(weights)
         issues = [
@@ -149,7 +148,7 @@ class AnimaLoraTargetClassifier:
         ]
         targets: list[AnimaLoraTarget] = []
         for adapter in decoded.targets:
-            classified, target_issues = self._classify(adapter)
+            classified, target_issues = self._classify(adapter, block_count)
             issues.extend(target_issues)
             if classified is not None:
                 targets.append(classified)
@@ -167,6 +166,7 @@ class AnimaLoraTargetClassifier:
     def _classify(
         self,
         adapter: StandardLoraTarget,
+        block_count: int,
     ) -> tuple[AnimaLoraTarget | None, tuple[AnimaLoraAdmissionIssue, ...]]:
         """Map one decoded target to an exact block, family, and feature shape."""
 
@@ -192,11 +192,12 @@ class AnimaLoraTargetClassifier:
             )
         block_index = int(match.group(1))
         family_name = match.group(2)
-        if not 0 <= block_index < ANIMA_BLOCK_COUNT:
+        if block_index >= block_count:
             return None, (
                 AnimaLoraAdmissionIssue(
                     adapter.target,
-                    "unsupported Anima block index; expected 0 through 27",
+                    f"the LoRA targets block {block_index}, but this model has "
+                    f"{block_count} blocks",
                 ),
             )
         try:

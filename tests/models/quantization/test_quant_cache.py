@@ -49,7 +49,7 @@ def test_repository_creates_a_readable_global_cache_layout(tmp_path: Path) -> No
     )
     assert artifact.path.relative_to(repository.root).as_posix() == (
         "Anima/base_model/nvfp4-mixed/"
-        f"{identity.source.sha256[:12]}-profile-3-recipe-2/"
+        f"{identity.source.sha256[:12]}-profile-3-recipe-3/"
         "base_model--nvfp4-mixed.safetensors"
     )
     payload = json.loads(artifact.manifest_path.read_text(encoding="utf-8"))
@@ -291,7 +291,7 @@ def _identity(
         ),
         profile=NVFP4_MIXED_PROFILE,
         model_family="Anima",
-        recipe_version=2,
+        recipe_version=AnimaQuantizationRecipe().version,
     )
 
 

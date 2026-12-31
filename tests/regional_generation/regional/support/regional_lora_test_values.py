@@ -36,7 +36,6 @@ from simple_syrup.runtime.regional_lora.anima_schedule_context import (
     AnimaRegionalLoraScheduleContext,
 )
 from simple_syrup.runtime.regional_lora.anima_targets import (
-    ANIMA_BLOCK_COUNT,
     AnimaLoraAdmission,
     AnimaLoraTarget,
     AnimaLoraTargetFamily,
@@ -52,6 +51,7 @@ from simple_syrup.runtime.regional_lora_schedule_resolution import (
     RegionalLoraScheduleResolution,
 )
 
+from ...anima.support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 from .regional_attention_test_values import (
     single_entry_regions,
 )

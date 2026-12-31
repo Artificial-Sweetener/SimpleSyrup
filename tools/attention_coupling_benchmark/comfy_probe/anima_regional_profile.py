@@ -116,7 +116,10 @@ class StaticAnimaRegionalProfileBuilder:
             plan,
             tuple(RegionalLoraHostPayload.unresolved(value) for value in weights),
         )
-        admitted = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(adaptation)
+        surface = ANIMA_MODULE_SURFACE_DISCOVERY.discover(model.model.diffusion_model)
+        admitted = ANIMA_REGIONAL_LORA_PLAN_ADMISSION_SERVICE.admit(
+            adaptation, len(surface.blocks)
+        )
         raw = build_raw_regional_attention_plan(
             positive=canonical_positive,
             negative=canonical_negative,
@@ -160,7 +163,6 @@ class StaticAnimaRegionalProfileBuilder:
             for adapter in admitted.adapters
         )
         composition = AnimaRegionalLoraComposition(executions)
-        surface = ANIMA_MODULE_SURFACE_DISCOVERY.discover(model.model.diffusion_model)
         derived = PATCHER_LIFECYCLE.derive_model(
             model,
             anima_attention_coupling_mutations(

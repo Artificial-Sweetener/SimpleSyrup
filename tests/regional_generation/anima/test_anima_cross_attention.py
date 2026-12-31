@@ -62,11 +62,11 @@ from simple_syrup.runtime.regional_lora.anima_module_surface import (
     ANIMA_MODULE_SURFACE_DISCOVERY,
     AnimaModuleSurface,
 )
-from simple_syrup.runtime.regional_lora.anima_targets import ANIMA_BLOCK_COUNT
 
 from ..regional.support.regional_attention_test_values import (
     single_entry_regions,
 )
+from .support.anima_module_surface_fixtures import ANIMA_BLOCK_COUNT
 
 
 class _DeterministicCrossAttention(nn.Module):
