@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from ..runtime.noise_reuse_validation import prepare_noise_reuse_prompt
+from ..runtime.prompt_preparation import prepare_prompt
 
 
 class NoiseReuseGraphPreparationService:
@@ -13,4 +13,4 @@ class NoiseReuseGraphPreparationService:
 
     def prepare(self, prompt: dict[str, dict[str, object]]) -> None:
         """Install cache-keyed source capture before any sampler executes."""
-        prepare_noise_reuse_prompt(prompt)
+        prepare_prompt(prompt)

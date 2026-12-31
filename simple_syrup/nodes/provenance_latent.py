@@ -10,12 +10,12 @@ from collections.abc import Mapping
 from importlib import import_module
 from typing import Any, TypedDict, cast
 
-from ..domain.graph_provenance import BrokenProvenance, GraphLink, VaeDecodeProvenance
+from ..domain.graph_provenance import BrokenProvenance, GraphLink
 from ..runtime.comfy_graph_provenance import (
     ProvenanceTrace,
-    links_match,
     trace_vae_decode_provenance,
 )
+from ..runtime.source_latent_links import reusable_source_latent
 
 LATENT_PROVENANCE_ERROR = (
     "Unable to find an unmodified VAE Decode source for this image. Connect an "
@@ -94,14 +94,13 @@ class SimpleVAEEncode:
     ) -> ExpansionResult:
         """Return the source latent when safe, otherwise expand to `VAEEncode`."""
 
-        provenance = _trace_prompt_provenance(prompt, image)
-        if (
-            isinstance(provenance, VaeDecodeProvenance)
-            and provenance.vae_link is not None
-            and links_match(vae, provenance.vae_link)
-        ):
-            return _link_result(provenance.samples_link)
-
+        source = (
+            reusable_source_latent(prompt, image, vae, _node_registry())
+            if prompt is not None
+            else None
+        )
+        if source is not None:
+            return _link_result(source)
         return _vae_encode_expansion(image, vae)
 
 

@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
-from importlib import import_module
+from typing import Any
+
+import pytest
 
 from simple_syrup.nodes import tooltips
 from simple_syrup.nodes.vae_options import (
@@ -29,7 +31,7 @@ def test_vae_decode_options_v3_schema() -> None:
     assert schema.display_name == "VAE Decode (Options)"
     assert schema.category == "SimpleSyrup/Latent"
     assert schema.description == VAEDecodeOptions.DESCRIPTION
-    assert schema.enable_expand is True
+    assert schema.enable_expand is False
     assert [input_item.id for input_item in schema.inputs] == [
         "use_tiling",
         "samples",
@@ -43,9 +45,9 @@ def test_vae_decode_options_v3_schema() -> None:
     assert schema.inputs[0].default is False
     assert schema.inputs[0].tooltip == tooltips.VAE_OPTIONS_USE_TILING
     assert schema.inputs[1].io_type == "LATENT"
-    assert schema.inputs[1].rawLink is True
+    assert not schema.inputs[1].rawLink
     assert schema.inputs[2].io_type == "VAE"
-    assert schema.inputs[2].rawLink is True
+    assert not schema.inputs[2].rawLink
     assert schema.inputs[3].default == VAE_TILE_SIZE_DEFAULT
     assert schema.inputs[3].step == VAE_DECODE_TILE_SIZE_STEP
     assert schema.inputs[4].default == VAE_OVERLAP_DEFAULT
@@ -56,23 +58,33 @@ def test_vae_decode_options_v3_schema() -> None:
     assert schema.outputs[0].tooltip == tooltips.VAE_OPTIONS_IMAGE_OUTPUT
 
 
-def test_vae_decode_options_v3_execute_delegates_to_legacy_node() -> None:
-    """VAE Decode (Options) v3 execution returns legacy expansion behavior."""
+def test_vae_decode_options_v3_execute_returns_the_shared_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """VAE Decode (Options) v3 hands its inputs to the shared implementation."""
 
-    graph_utils = import_module("comfy_execution.graph_utils")
-    graph_utils.GraphBuilder.set_default_prefix("V3_DECODE", 0, 0)
+    received: dict[str, Any] = {}
 
-    result = VAEDecodeOptionsV3.execute(
-        True,
-        ["latent", 0],
-        ["loader", 2],
-        1024,
-        128,
-        96,
-        16,
-    )
-    node = next(iter(result["expand"].values()))
+    def decode(self: VAEDecodeOptions, **inputs: object) -> tuple[str]:
+        """Record the inputs and return a recognizable output."""
 
-    assert node["class_type"] == "VAEDecodeTiled"
-    assert node["inputs"]["tile_size"] == 1024
-    assert result["result"][0][1] == 0
+        received.update(inputs)
+        return ("image",)
+
+    monkeypatch.setattr(VAEDecodeOptions, "decode", decode)
+
+    node: Any = VAEDecodeOptionsV3
+
+    result = node.EXECUTE_NORMALIZED(True, "samples", "vae", 768, 96, 48, 12)
+
+    assert result.result == ("image",)
+    assert result.expand is None
+    assert received == {
+        "use_tiling": True,
+        "samples": "samples",
+        "vae": "vae",
+        "tile_size": 768,
+        "overlap": 96,
+        "temporal_size": 48,
+        "temporal_overlap": 12,
+    }

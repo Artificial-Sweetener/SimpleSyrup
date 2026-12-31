@@ -2,7 +2,7 @@
 # Copyright (C) 2026  Artificial Sweetener and contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Prepare capture at Comfy's native validation boundary for every queue caller."""
+"""Prepare prompts at Comfy's native validation boundary for every queue caller."""
 
 from __future__ import annotations
 
@@ -13,9 +13,10 @@ from typing import Any, Protocol, cast
 
 from ..shared.logging import get_logger
 from .noise_reuse_graph import rewrite_noise_reuse_graph
+from .source_latent_links import link_source_latents
 
 LOGGER = get_logger(__name__)
-_MARKER = "_simple_syrup_noise_reuse_validation"
+_MARKER = "_simple_syrup_prompt_preparation"
 NativePromptValidator = Callable[
     [str, dict[str, Any], list[str] | None],
     Awaitable[tuple[bool, object, object, object]],
@@ -28,13 +29,15 @@ class NativeValidationModule(Protocol):
     validate_prompt: NativePromptValidator
 
 
-def prepare_noise_reuse_prompt(prompt: dict[str, Any]) -> None:
-    """Install cache-keyed capture dependencies before source sampling executes."""
-    rewrite_noise_reuse_graph(prompt, import_module("nodes").NODE_CLASS_MAPPINGS)
+def prepare_prompt(prompt: dict[str, Any]) -> None:
+    """Link source latents and capture dependencies before any node executes."""
+    registry = import_module("nodes").NODE_CLASS_MAPPINGS
+    link_source_latents(prompt, registry)
+    rewrite_noise_reuse_graph(prompt, registry)
 
 
-class NoiseReuseValidationAdapter:
-    """Own capture preparation while preserving the host validator's contract."""
+class PromptPreparationAdapter:
+    """Own prompt preparation while preserving the host validator's contract."""
 
     def __init__(self, validator: NativePromptValidator) -> None:
         """Retain the current validator, including other installed extensions."""
@@ -63,17 +66,17 @@ class NoiseReuseValidationAdapter:
     ) -> tuple[bool, object, object, object]:
         """Prepare once before native validation and propagate its exact result."""
         try:
-            prepare_noise_reuse_prompt(prompt)
+            prepare_prompt(prompt)
         except Exception:
             LOGGER.exception(
-                "Noise reuse capture preparation failed before Comfy validation",
-                extra={"prompt_id": prompt_id, "operation": "prepare_capture"},
+                "Prompt preparation failed before Comfy validation",
+                extra={"prompt_id": prompt_id, "operation": "prepare_prompt"},
             )
             raise
         return await self._validator(prompt_id, prompt, partial_execution_list)
 
 
-def register_noise_reuse_validation() -> None:
+def register_prompt_preparation() -> None:
     """Install once on the shared boundary used by HTTP and direct graph queues."""
     try:
         execution = cast(NativeValidationModule, import_module("execution"))
@@ -83,5 +86,5 @@ def register_noise_reuse_validation() -> None:
         return
     validator = execution.validate_prompt
     if not getattr(validator, _MARKER, False):
-        execution.validate_prompt = NoiseReuseValidationAdapter(validator).wrap()
-        LOGGER.info("Installed noise reuse capture preparation before Comfy validation")
+        execution.validate_prompt = PromptPreparationAdapter(validator).wrap()
+        LOGGER.info("Installed prompt preparation before Comfy validation")

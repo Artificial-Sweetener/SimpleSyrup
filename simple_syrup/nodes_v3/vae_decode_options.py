@@ -54,7 +54,6 @@ class VAEDecodeOptionsV3(_ComfyNodeBase):
         return _comfy_io.Schema(
             node_id="SimpleSyrup.VAEDecodeOptions",
             display_name="VAE Decode (Options)",
-            enable_expand=True,
             category="SimpleSyrup/Latent",
             description=VAEDecodeOptions.DESCRIPTION,
             search_aliases=VAEDecodeOptions.SEARCH_ALIASES,
@@ -66,12 +65,10 @@ class VAEDecodeOptionsV3(_ComfyNodeBase):
                 ),
                 _comfy_io.Latent.Input(
                     "samples",
-                    raw_link=True,
                     tooltip=tooltips.VAE_OPTIONS_DECODE_SAMPLES,
                 ),
                 _comfy_io.Vae.Input(
                     "vae",
-                    raw_link=True,
                     tooltip=tooltips.VAE_OPTIONS_VAE,
                 ),
                 _comfy_io.Int.Input(
@@ -130,7 +127,7 @@ class VAEDecodeOptionsV3(_ComfyNodeBase):
         temporal_size: int,
         temporal_overlap: int,
     ) -> Any:
-        """Expand through the legacy VAE Decode (Options) implementation."""
+        """Run the shared VAE Decode (Options) implementation."""
 
         return VAEDecodeOptions().decode(
             use_tiling=use_tiling,

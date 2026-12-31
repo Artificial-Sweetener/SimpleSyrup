@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..runtime.vae_options_graph import ExpansionResult, VAEOptionsGraphBuilder
+from ..runtime.host_vae_nodes import HostVaeNodes, VaeTiling
 from . import tooltips
 
 VAE_TILE_SIZE_DEFAULT = 512
@@ -55,13 +55,7 @@ class VAEEncodeOptions:
         return {
             "required": {
                 "use_tiling": _use_tiling_input(),
-                "pixels": (
-                    "IMAGE",
-                    {
-                        "rawLink": True,
-                        "tooltip": tooltips.VAE_OPTIONS_ENCODE_PIXELS,
-                    },
-                ),
+                "pixels": ("IMAGE", {"tooltip": tooltips.VAE_OPTIONS_ENCODE_PIXELS}),
                 "vae": _vae_input(),
                 "tile_size": _tile_size_input(VAE_ENCODE_TILE_SIZE_STEP),
                 "overlap": _overlap_input(),
@@ -81,18 +75,19 @@ class VAEEncodeOptions:
         overlap: int,
         temporal_size: int = VAE_TEMPORAL_SIZE_DEFAULT,
         temporal_overlap: int = VAE_TEMPORAL_OVERLAP_DEFAULT,
-    ) -> ExpansionResult:
-        """Expand to ComfyUI's selected native VAE encode node."""
+    ) -> tuple[object]:
+        """Encode through ComfyUI's selected native VAE encode node."""
 
-        return VAEOptionsGraphBuilder().build_encode(
+        latent = HostVaeNodes().encode(
             pixels=pixels,
             vae=vae,
-            use_tiling=use_tiling,
-            tile_size=tile_size,
-            overlap=overlap,
-            temporal_size=temporal_size,
-            temporal_overlap=temporal_overlap,
+            tiling=(
+                VaeTiling(tile_size, overlap, temporal_size, temporal_overlap)
+                if use_tiling
+                else None
+            ),
         )
+        return (latent,)
 
 
 class VAEDecodeOptions:
@@ -122,10 +117,7 @@ class VAEDecodeOptions:
                 "use_tiling": _use_tiling_input(),
                 "samples": (
                     "LATENT",
-                    {
-                        "rawLink": True,
-                        "tooltip": tooltips.VAE_OPTIONS_DECODE_SAMPLES,
-                    },
+                    {"tooltip": tooltips.VAE_OPTIONS_DECODE_SAMPLES},
                 ),
                 "vae": _vae_input(),
                 "tile_size": _tile_size_input(VAE_DECODE_TILE_SIZE_STEP),
@@ -146,18 +138,19 @@ class VAEDecodeOptions:
         overlap: int,
         temporal_size: int = VAE_TEMPORAL_SIZE_DEFAULT,
         temporal_overlap: int = VAE_TEMPORAL_OVERLAP_DEFAULT,
-    ) -> ExpansionResult:
-        """Expand to ComfyUI's selected native VAE decode node."""
+    ) -> tuple[object]:
+        """Decode through ComfyUI's selected native VAE decode node."""
 
-        return VAEOptionsGraphBuilder().build_decode(
+        image = HostVaeNodes().decode(
             samples=samples,
             vae=vae,
-            use_tiling=use_tiling,
-            tile_size=tile_size,
-            overlap=overlap,
-            temporal_size=temporal_size,
-            temporal_overlap=temporal_overlap,
+            tiling=(
+                VaeTiling(tile_size, overlap, temporal_size, temporal_overlap)
+                if use_tiling
+                else None
+            ),
         )
+        return (image,)
 
 
 def _use_tiling_input() -> tuple[str, dict[str, object]]:
@@ -173,15 +166,9 @@ def _use_tiling_input() -> tuple[str, dict[str, object]]:
 
 
 def _vae_input() -> tuple[str, dict[str, object]]:
-    """Return the shared raw-link VAE input declaration."""
+    """Return the shared VAE input declaration."""
 
-    return (
-        "VAE",
-        {
-            "rawLink": True,
-            "tooltip": tooltips.VAE_OPTIONS_VAE,
-        },
-    )
+    return ("VAE", {"tooltip": tooltips.VAE_OPTIONS_VAE})
 
 
 def _tile_size_input(step: int) -> tuple[str, dict[str, object]]:

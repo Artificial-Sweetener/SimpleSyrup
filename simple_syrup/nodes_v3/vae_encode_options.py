@@ -54,7 +54,6 @@ class VAEEncodeOptionsV3(_ComfyNodeBase):
         return _comfy_io.Schema(
             node_id="SimpleSyrup.VAEEncodeOptions",
             display_name="VAE Encode (Options)",
-            enable_expand=True,
             category="SimpleSyrup/Latent",
             description=VAEEncodeOptions.DESCRIPTION,
             search_aliases=VAEEncodeOptions.SEARCH_ALIASES,
@@ -66,12 +65,10 @@ class VAEEncodeOptionsV3(_ComfyNodeBase):
                 ),
                 _comfy_io.Image.Input(
                     "pixels",
-                    raw_link=True,
                     tooltip=tooltips.VAE_OPTIONS_ENCODE_PIXELS,
                 ),
                 _comfy_io.Vae.Input(
                     "vae",
-                    raw_link=True,
                     tooltip=tooltips.VAE_OPTIONS_VAE,
                 ),
                 _comfy_io.Int.Input(
@@ -130,7 +127,7 @@ class VAEEncodeOptionsV3(_ComfyNodeBase):
         temporal_size: int,
         temporal_overlap: int,
     ) -> Any:
-        """Expand through the legacy VAE Encode (Options) implementation."""
+        """Run the shared VAE Encode (Options) implementation."""
 
         return VAEEncodeOptions().encode(
             use_tiling=use_tiling,

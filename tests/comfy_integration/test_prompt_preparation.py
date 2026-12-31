@@ -2,7 +2,7 @@
 # Copyright (C) 2026  Artificial Sweetener and contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Prove capture preparation precedes native validation for every queue caller."""
+"""Prove prompt preparation precedes native validation for every queue caller."""
 
 from __future__ import annotations
 
@@ -15,10 +15,10 @@ from typing import Any
 
 import pytest
 
-from simple_syrup.runtime.noise_reuse_validation import (
+from simple_syrup.runtime.prompt_preparation import (
     NativePromptValidator,
-    prepare_noise_reuse_prompt,
-    register_noise_reuse_validation,
+    prepare_prompt,
+    register_prompt_preparation,
 )
 
 
@@ -102,7 +102,7 @@ def test_direct_validation_prepares_capture_without_http_handler(
 ) -> None:
     """Cover both full Cube queueing and Comfy partial-output validation."""
     execution, calls = validation_host
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     prompt = capture_graph()
     result = asyncio.run(validate(execution, "run", prompt, partial_targets))
     assert result == (True, None, ["receive"], {})
@@ -125,12 +125,12 @@ def test_registration_and_history_requeue_do_not_duplicate_capture(
 ) -> None:
     """Preserve graph identity across registration, pre-preparation and history."""
     execution, calls = validation_host
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     validator = execution.validate_prompt
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     assert execution.validate_prompt is validator
     prompt = capture_graph()
-    prepare_noise_reuse_prompt(prompt)
+    prepare_prompt(prompt)
     prepared = deepcopy(prompt)
     for prompt_id in ("first", "requeue"):
         asyncio.run(validate(execution, prompt_id, prompt, None))
@@ -146,7 +146,7 @@ def test_registration_preserves_async_signature_and_wrapped_validator(
     """Keep native function inspection and extension chaining compatible."""
     execution, _ = validation_host
     native = execution.validate_prompt
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     wrapped = execution.validate_prompt
     assert inspect.iscoroutinefunction(wrapped)
     assert inspect.signature(wrapped) == inspect.signature(native)
@@ -160,7 +160,7 @@ def test_changed_receiving_controls_remain_source_cache_dependencies(
 ) -> None:
     """Keep fresh submissions sensitive to downstream denoise and live steps."""
     execution, calls = validation_host
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     for denoise in (0.15, 0.2):
         prompt = capture_graph()
         prompt["receive"]["inputs"].update(denoise=denoise, steps=["live_steps", 0])
@@ -195,7 +195,7 @@ def test_unrelated_graph_and_validation_rejection_are_preserved(
         return rejection
 
     execution.validate_prompt = reject
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     assert asyncio.run(validate(execution, "run", prompt, None)) is rejection
     assert prompt == before
 
@@ -215,7 +215,7 @@ def test_native_validation_exception_propagates(
         raise RuntimeError("native validation failed")
 
     execution.validate_prompt = fail
-    register_noise_reuse_validation()
+    register_prompt_preparation()
     with pytest.raises(RuntimeError, match="native validation failed"):
         asyncio.run(validate(execution, "run", capture_graph(), None))
 
@@ -234,10 +234,8 @@ def test_preparation_failure_stops_before_validation(
         """Represent failure at the graph preparation boundary."""
         raise RuntimeError("capture planning failed")
 
-    monkeypatch.setattr(
-        "simple_syrup.runtime.noise_reuse_validation.prepare_noise_reuse_prompt", fail
-    )
-    register_noise_reuse_validation()
+    monkeypatch.setattr("simple_syrup.runtime.prompt_preparation.prepare_prompt", fail)
+    register_prompt_preparation()
     with pytest.raises(RuntimeError, match="capture planning failed"):
         asyncio.run(validate(execution, "run", capture_graph(), None))
     assert calls == []
@@ -254,6 +252,6 @@ def test_registration_without_comfy_runtime_is_safe(
         raise ModuleNotFoundError("No module named execution", name="execution")
 
     monkeypatch.setattr(
-        "simple_syrup.runtime.noise_reuse_validation.import_module", unavailable
+        "simple_syrup.runtime.prompt_preparation.import_module", unavailable
     )
-    register_noise_reuse_validation()
+    register_prompt_preparation()

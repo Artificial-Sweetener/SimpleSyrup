@@ -6,8 +6,9 @@
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import Any
+
+import torch
 
 from simple_syrup.nodes.vae_options import (
     VAE_DECODE_TILE_SIZE_STEP,
@@ -32,6 +33,49 @@ from simple_syrup.nodes.vae_options import (
 )
 
 
+class RecordingVae:
+    """Record what ComfyUI's own VAE nodes ask of a loaded VAE."""
+
+    def __init__(self) -> None:
+        """Start without any recorded call."""
+
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    def encode(self, pixels: torch.Tensor) -> torch.Tensor:
+        """Return one latent for a normal encode."""
+
+        self.calls.append(("encode", {}))
+        return pixels.movedim(-1, 1)
+
+    def encode_tiled(self, pixels: torch.Tensor, **tiles: object) -> torch.Tensor:
+        """Return one latent for a tiled encode."""
+
+        self.calls.append(("encode_tiled", tiles))
+        return pixels.movedim(-1, 1)
+
+    def decode(self, samples: torch.Tensor) -> torch.Tensor:
+        """Return one image for a normal decode."""
+
+        self.calls.append(("decode", {}))
+        return samples.movedim(1, -1)
+
+    def decode_tiled(self, samples: torch.Tensor, **tiles: object) -> torch.Tensor:
+        """Return one image for a tiled decode."""
+
+        self.calls.append(("decode_tiled", tiles))
+        return samples.movedim(1, -1)
+
+    def temporal_compression_decode(self) -> int:
+        """Describe a video VAE's frame compression."""
+
+        return 4
+
+    def spacial_compression_decode(self) -> int:
+        """Describe the VAE's pixel compression."""
+
+        return 8
+
+
 def test_vae_encode_options_declares_inputs() -> None:
     """VAE Encode (Options) exposes normal/tiled controls."""
 
@@ -51,9 +95,9 @@ def test_vae_encode_options_declares_inputs() -> None:
     assert inputs["use_tiling"][0] == "BOOLEAN"
     assert inputs["use_tiling"][1]["default"] is False
     assert inputs["pixels"][0] == "IMAGE"
-    assert inputs["pixels"][1]["rawLink"] is True
+    assert "rawLink" not in inputs["pixels"][1]
     assert inputs["vae"][0] == "VAE"
-    assert inputs["vae"][1]["rawLink"] is True
+    assert "rawLink" not in inputs["vae"][1]
     _assert_tile_controls(inputs, tile_size_step=VAE_ENCODE_TILE_SIZE_STEP)
 
 
@@ -76,104 +120,82 @@ def test_vae_decode_options_declares_inputs() -> None:
     assert inputs["use_tiling"][0] == "BOOLEAN"
     assert inputs["use_tiling"][1]["default"] is False
     assert inputs["samples"][0] == "LATENT"
-    assert inputs["samples"][1]["rawLink"] is True
+    assert "rawLink" not in inputs["samples"][1]
     assert inputs["vae"][0] == "VAE"
-    assert inputs["vae"][1]["rawLink"] is True
+    assert "rawLink" not in inputs["vae"][1]
     _assert_tile_controls(inputs, tile_size_step=VAE_DECODE_TILE_SIZE_STEP)
 
 
-def test_vae_encode_options_expands_to_native_encode() -> None:
-    """Normal encode mode expands to ComfyUI's native VAEEncode."""
+def test_vae_encode_options_returns_the_native_encode_result() -> None:
+    """Normal encode mode runs ComfyUI's VAEEncode on the connected image."""
 
-    _set_graph_prefix("ENCODE_NORMAL")
-    result = VAEEncodeOptions().encode(
-        use_tiling=False,
-        pixels=("image", 0),
-        vae=("loader", 2),
-        tile_size=512,
-        overlap=64,
-        temporal_size=64,
-        temporal_overlap=8,
+    vae = RecordingVae()
+    pixels = torch.rand((1, 8, 8, 3))
+
+    (latent,) = VAEEncodeOptions().encode(False, pixels, vae, 512, 64, 64, 8)
+
+    assert vae.calls == [("encode", {})]
+    assert isinstance(latent, dict)
+    assert torch.equal(latent["samples"], pixels.movedim(-1, 1))
+
+
+def test_vae_encode_options_returns_the_native_tiled_encode_result() -> None:
+    """Tiled encode mode passes every tile control to ComfyUI's VAEEncodeTiled."""
+
+    vae = RecordingVae()
+    pixels = torch.rand((1, 8, 8, 3))
+
+    (latent,) = VAEEncodeOptions().encode(True, pixels, vae, 768, 96, 48, 12)
+
+    assert vae.calls == [
+        (
+            "encode_tiled",
+            {
+                "tile_x": 768,
+                "tile_y": 768,
+                "overlap": 96,
+                "tile_t": 48,
+                "overlap_t": 12,
+            },
+        )
+    ]
+    assert isinstance(latent, dict)
+    assert torch.equal(latent["samples"], pixels.movedim(-1, 1))
+
+
+def test_vae_decode_options_returns_the_native_decode_result() -> None:
+    """Normal decode mode runs ComfyUI's VAEDecode on the connected latent."""
+
+    vae = RecordingVae()
+    samples = torch.rand((1, 3, 8, 8))
+
+    (image,) = VAEDecodeOptions().decode(
+        False, {"samples": samples}, vae, 512, 64, 64, 8
     )
 
-    node = _single_node(result["expand"])
-    assert node["class_type"] == "VAEEncode"
-    assert node["inputs"] == {"pixels": ["image", 0], "vae": ["loader", 2]}
-    assert result["result"][0][0] in result["expand"]
-    assert result["result"][0][1] == 0
+    assert vae.calls == [("decode", {})]
+    assert isinstance(image, torch.Tensor)
+    assert torch.equal(image, samples.movedim(1, -1))
 
 
-def test_vae_encode_options_expands_to_native_tiled_encode() -> None:
-    """Tiled encode mode expands to ComfyUI's native VAEEncodeTiled."""
+def test_vae_decode_options_returns_the_native_tiled_decode_result() -> None:
+    """Tiled decode mode passes every tile control to ComfyUI's VAEDecodeTiled."""
 
-    _set_graph_prefix("ENCODE_TILED")
-    result = VAEEncodeOptions().encode(
-        use_tiling=True,
-        pixels=["image", 0],
-        vae=["loader", 2],
-        tile_size=768,
-        overlap=96,
-        temporal_size=48,
-        temporal_overlap=12,
+    vae = RecordingVae()
+    samples = torch.rand((1, 3, 8, 8))
+
+    (image,) = VAEDecodeOptions().decode(
+        True, {"samples": samples}, vae, 1024, 128, 96, 16
     )
 
-    node = _single_node(result["expand"])
-    assert node["class_type"] == "VAEEncodeTiled"
-    assert node["inputs"] == {
-        "pixels": ["image", 0],
-        "vae": ["loader", 2],
-        "tile_size": 768,
-        "overlap": 96,
-        "temporal_size": 48,
-        "temporal_overlap": 12,
-    }
-
-
-def test_vae_decode_options_expands_to_native_decode() -> None:
-    """Normal decode mode expands to ComfyUI's native VAEDecode."""
-
-    _set_graph_prefix("DECODE_NORMAL")
-    result = VAEDecodeOptions().decode(
-        use_tiling=False,
-        samples=("latent", 0),
-        vae=("loader", 2),
-        tile_size=512,
-        overlap=64,
-        temporal_size=64,
-        temporal_overlap=8,
-    )
-
-    node = _single_node(result["expand"])
-    assert node["class_type"] == "VAEDecode"
-    assert node["inputs"] == {"samples": ["latent", 0], "vae": ["loader", 2]}
-    assert result["result"][0][0] in result["expand"]
-    assert result["result"][0][1] == 0
-
-
-def test_vae_decode_options_expands_to_native_tiled_decode() -> None:
-    """Tiled decode mode expands to ComfyUI's native VAEDecodeTiled."""
-
-    _set_graph_prefix("DECODE_TILED")
-    result = VAEDecodeOptions().decode(
-        use_tiling=True,
-        samples=["latent", 0],
-        vae=["loader", 2],
-        tile_size=1024,
-        overlap=128,
-        temporal_size=96,
-        temporal_overlap=16,
-    )
-
-    node = _single_node(result["expand"])
-    assert node["class_type"] == "VAEDecodeTiled"
-    assert node["inputs"] == {
-        "samples": ["latent", 0],
-        "vae": ["loader", 2],
-        "tile_size": 1024,
-        "overlap": 128,
-        "temporal_size": 96,
-        "temporal_overlap": 16,
-    }
+    assert vae.calls == [
+        (
+            "decode_tiled",
+            {"tile_x": 128, "tile_y": 128, "overlap": 16, "tile_t": 24, "overlap_t": 4},
+        )
+    ]
+    assert isinstance(image, torch.Tensor)
+    assert torch.equal(image, samples.movedim(1, -1))
 
 
 def _assert_tile_controls(
@@ -210,17 +232,3 @@ def _assert_tile_controls(
     assert temporal_overlap["max"] == VAE_TEMPORAL_OVERLAP_MAX
     assert temporal_overlap["step"] == VAE_TEMPORAL_OVERLAP_STEP
     assert temporal_overlap["advanced"] is True
-
-
-def _single_node(graph: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Return the only node from a dynamic expansion graph."""
-
-    assert len(graph) == 1
-    return next(iter(graph.values()))
-
-
-def _set_graph_prefix(prefix: str) -> None:
-    """Set a deterministic Comfy graph-builder prefix for assertions."""
-
-    graph_utils = import_module("comfy_execution.graph_utils")
-    graph_utils.GraphBuilder.set_default_prefix(prefix, 0, 0)
