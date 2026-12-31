@@ -188,22 +188,40 @@ def test_foreign_options_fail_before_execution(
     assert not routed_calls
 
 
+@pytest.mark.parametrize(
+    "sigmas", [[0.00001, 0.0], [float("nan"), 0.0]], ids=["no-noise", "not-finite"]
+)
 def test_invalid_inversion_target_fails_before_attention_preparation(
     routed_calls: list[tuple[str, dict[str, Any]]],
     monkeypatch: pytest.MonkeyPatch,
+    sigmas: list[float],
 ) -> None:
-    """Reject a full-noise flow endpoint before any preparation or inference."""
+    """Reject an unusable schedule before any preparation or inference."""
+    monkeypatch.setattr(
+        sampling_schedulers, "calculate_sigmas", lambda **kwargs: torch.tensor(sigmas)
+    )
+    options = SamplerOptions()
+    for capability in capabilities():
+        options = options.with_capability(capability)
+    with pytest.raises(ValueError, match="Noise inversion requires"):
+        routing.SamplerOptionsSamplingService().sample(**arguments(), options=options)
+    assert not routed_calls
+
+
+def test_full_noise_start_reaches_sampling_with_inversion_connected(
+    routed_calls: list[tuple[str, dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Leave the full-noise decision to the sampling pass that acts on it."""
     monkeypatch.setattr(
         sampling_schedulers,
         "calculate_sigmas",
         lambda **kwargs: torch.tensor([1.0, 0.5, 0.0]),
     )
-    options = SamplerOptions()
-    for capability in capabilities():
-        options = options.with_capability(capability)
-    with pytest.raises(ValueError, match="full-noise endpoint"):
-        routing.SamplerOptionsSamplingService().sample(**arguments(), options=options)
-    assert not routed_calls
+    routing.SamplerOptionsSamplingService().sample(
+        **arguments(), options=SamplerOptions(noise_inversion=NoiseInversionOptions())
+    )
+    assert len(routed_calls) == 1
 
 
 @pytest.mark.parametrize(

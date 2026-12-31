@@ -13,6 +13,7 @@ import torch
 
 from ..domain.noise_inversion import NoiseInversionOptions
 from ..shared.logging import get_logger
+from .native_sampling_target import starts_from_full_noise
 from .noise_inversion import InversionModelFactory, invert_sampling_noise
 from .noise_reuse_sampling import prepare_reused_noise
 from .noise_reuse_scope import current_noise_reuse
@@ -71,7 +72,12 @@ def sample_with_optional_negative(
         )
         model = start_verification.derive_model(model)
 
-    if noise_inversion is not None:
+    if noise_inversion is not None and starts_from_full_noise(model, sigmas):
+        LOGGER.info(
+            "Noise inversion skipped: this run starts from full noise. "
+            "Lower denoise to use it."
+        )
+    elif noise_inversion is not None:
         inversion = invert_sampling_noise(
             model=model,
             latent=latent_image,

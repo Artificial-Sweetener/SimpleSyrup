@@ -83,7 +83,8 @@ def noise_inversion_inputs(comfy_io: Any, *, convenience: bool = False) -> list[
             optional=convenience,
             tooltip=(
                 "Steps at the selected inversion resolution; 0 disables all inversion, "
-                "including finishing. More steps cost more model evaluations."
+                "including finishing. More steps cost more model evaluations. "
+                "Runs that start from full noise skip inversion."
             ),
         ),
         comfy_io.Float.Input(

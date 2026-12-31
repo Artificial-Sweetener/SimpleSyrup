@@ -17,7 +17,10 @@ from ..domain.attention_coupling_request import (
 from ..domain.noise_reuse import PROVENANCE_KEY, SamplingProvenance
 from ..domain.sampler_options import SamplerOptions, TilingOptions
 from ..runtime import sampling_schedulers
-from ..runtime.native_sampling_target import validate_partial_sampling_target
+from ..runtime.native_sampling_target import (
+    starts_from_full_noise,
+    validate_partial_sampling_target,
+)
 from ..runtime.noise_reuse_scope import NoiseReuseExecution, noise_reuse_scope
 from ..runtime.tiled_sampling_validation import validate_sampling_controls
 from ..shared.logging import get_logger
@@ -279,6 +282,7 @@ class SamplerOptionsSamplingService:
                 denoise=arguments["denoise"],
                 view=view,
             )
-            validate_partial_sampling_target(
-                arguments["model"], sigmas, operation="Noise inversion"
-            )
+            if not starts_from_full_noise(arguments["model"], sigmas):
+                validate_partial_sampling_target(
+                    arguments["model"], sigmas, operation="Noise inversion"
+                )

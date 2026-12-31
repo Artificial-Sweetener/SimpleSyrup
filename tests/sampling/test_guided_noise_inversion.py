@@ -12,16 +12,16 @@ from typing import Any, cast
 import pytest
 import torch
 from comfy import samplers
-from comfy.model_sampling import CONST
+from comfy.model_sampling import CONST, EPS
 
 from simple_syrup.domain.noise_inversion import NoiseInversionOptions
 from simple_syrup.runtime.guided_sampling import sample_with_optional_negative
 
 
-def _model() -> Any:
-    """Build a dynamic external model with real Comfy flow noise scaling."""
-    scaling = CONST()
-    scaling.sigma_max = 1.0
+def _model(scaling_type: Any = CONST, sigma_max: float = 1.0) -> Any:
+    """Build a dynamic external model with real Comfy noise scaling."""
+    scaling = scaling_type()
+    scaling.sigma_max = sigma_max
     return SimpleNamespace(
         load_device=torch.device("cpu"),
         get_model_object=lambda name: scaling,
@@ -185,3 +185,75 @@ def test_absent_inversion_preserves_supplied_noise_without_extra_execution(
     )
     assert len(execution_calls) == 1
     assert torch.equal(result, noise)
+
+
+@pytest.mark.parametrize("negative", [None, []])
+@pytest.mark.parametrize(
+    ("scaling_type", "sigma_max", "start"),
+    [(CONST, 1.0, 1.0), (CONST, 1.0, 0.99995), (EPS, 14.6, 14.6), (EPS, 14.6, 20.0)],
+)
+def test_full_noise_start_samples_without_inversion_and_says_so(
+    execution_calls: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+    scaling_type: Any,
+    sigma_max: float,
+    start: float,
+    negative: Any,
+) -> None:
+    """Run the pass exactly as if inversion were off when no source can survive."""
+    from comfy import sample
+
+    noise = torch.full((1, 4, 8, 12), -3.0)
+    with caplog.at_level("INFO"):
+        result = sample_with_optional_negative(
+            comfy_sample=sample,
+            model=_model(scaling_type, sigma_max),
+            noise=noise,
+            cfg=7.5,
+            sampler=object(),
+            sampler_name="euler",
+            sigmas=torch.tensor([start, 0]),
+            positive=[],
+            negative=negative,
+            latent_image=torch.zeros_like(noise),
+            seed=42,
+            noise_inversion=NoiseInversionOptions(),
+        )
+    assert len(execution_calls) == 1
+    assert torch.equal(result, noise)
+    assert [record.getMessage() for record in caplog.records] == [
+        "Noise inversion skipped: this run starts from full noise. "
+        "Lower denoise to use it."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("scaling_type", "sigma_max", "start"),
+    [(CONST, 1.0, 0.99), (EPS, 14.6, 14.5)],
+)
+def test_nearly_full_noise_start_still_inverts(
+    execution_calls: list[dict[str, Any]],
+    scaling_type: Any,
+    sigma_max: float,
+    start: float,
+) -> None:
+    """Keep inversion wherever the starting level still carries the source."""
+    from comfy import sample
+
+    noise = torch.full((1, 4, 8, 12), -3.0)
+    sample_with_optional_negative(
+        comfy_sample=sample,
+        model=_model(scaling_type, sigma_max),
+        noise=noise,
+        cfg=7.5,
+        sampler=object(),
+        sampler_name="euler",
+        sigmas=torch.tensor([start, 0]),
+        positive=[],
+        negative=[],
+        latent_image=torch.zeros_like(noise),
+        seed=42,
+        noise_inversion=NoiseInversionOptions(),
+    )
+    assert len(execution_calls) == 3
+    assert not torch.equal(execution_calls[-1]["noise"], noise)
