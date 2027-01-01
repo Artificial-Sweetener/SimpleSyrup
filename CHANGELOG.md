@@ -1,3 +1,20 @@
+## [1.14.2](https://github.com/Artificial-Sweetener/SimpleSyrup/compare/v1.14.1...v1.14.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **anima:** apply Anima LoRAs to the matching blocks of 2.9B models ([5154f66](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/5154f6687f73fc03e7c94a84b39380b28b5f9651))
+* **anima:** load Anima 2.9B models on ComfyUI before 0.33.0 ([45438f1](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/45438f14765b076f93bb36536757916e5c29167f))
+* **anima:** restore the model after every regional LoRA load ([7c89740](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/7c89740d260920b2f5deafe910a3e3f1d92fa3f2))
+* **anima:** stop Simple Load Anima at a model that is not Anima ([4eea8e6](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/4eea8e6958cb74b274f4903c974fd4a4280f8b12))
+* **anima:** support Anima models with more than 28 blocks ([84f66f0](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/84f66f044d53906e2f78b8a7e53b24ebf5ebfd05))
+* **execution:** keep a sampled latent until every node has used it ([5287e45](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/5287e457201efa8065f91a0d0d127a2661906157))
+* **negpip:** run signed prompts on the model copy ComfyUI samples ([8f198d0](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/8f198d0dab7242c27ea91aa13a88aaf3002783ed))
+* **sampling:** run noise inversion with regional prompts ([55b7f45](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/55b7f453896a04674ac59765a1f4911a776fc2c6))
+* **sampling:** skip noise inversion when a run starts from full noise ([c85030b](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/c85030b0360005aec807c02bfeb26f8b3f8b7f85))
+* **sampling:** stop labelling model errors as noise reuse errors ([ca505d7](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/ca505d7f55b5690d6022c80f8d3dea4318ae0dbf))
+* **settings:** stop saving and refreshing models when Comfy registers the downloadable-models setting ([0aebc7f](https://github.com/Artificial-Sweetener/SimpleSyrup/commit/0aebc7f2e8112bf1bd49bd847e53f837f570641d))
+
 ## [1.14.1](https://github.com/Artificial-Sweetener/SimpleSyrup/compare/v1.14.0...v1.14.1) (2026-10-11)
 
 
