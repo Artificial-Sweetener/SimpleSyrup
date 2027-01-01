@@ -70,7 +70,7 @@ Loading a checkpoint used to feel like choosing one file. Newer model families c
 
 **Simple Load Checkpoint** is the normal checkpoint loader. It has an optional VAE override and keeps CLIP skip beside the model controls where I expect to find it.
 
-**Simple Load Anima** loads Anima with its Qwen text encoder and Qwen image VAE. You can select every part yourself. If you don't want to, the automatic choices can find and download the known checksum-pinned support files. The 40-block Anima 2.9B models work as well. LoRAs made for the original Anima reach the matching blocks of a 2.9B model, in normal prompts and in regions.
+**Simple Load Anima** loads Anima with its Qwen text encoder and Qwen image VAE. You can select every part yourself. If you don't want to, the automatic choices can find and download the known checksum-pinned support files. The 40-block Anima 2.9B models work as well, including on ComfyUI versions before 0.33.0, which otherwise turn them into noise. LoRAs made for the original Anima reach the matching blocks of a 2.9B model, in normal prompts and in regions.
 
 **Simple Load FLUX** handles FLUX.1 with CLIP-L, T5-XXL, and its VAE. **Simple Load FLUX.2** inspects the selected diffusion model and chooses the matching text encoder family for FLUX.2 dev, Klein 4B, or Klein 9B/KV conditioning. Both loaders can find or download their known text encoders and VAEs with visible Comfy progress.
 
