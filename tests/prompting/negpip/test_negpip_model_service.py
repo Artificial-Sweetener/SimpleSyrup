@@ -261,7 +261,8 @@ def _model_patcher(model_class: type[BaseModel]) -> ModelPatcher:
 def _clip(*, krea: bool) -> CLIP:
     """Construct a cloneable unloaded CLIP around a real model patcher."""
 
-    clip = CLIP(no_init=True)
+    clip: Any = CLIP(no_init=True)
+    clip.tokenizer_metadata = {}
     root = _ClipRoot(krea=krea)
     device = torch.device("cpu")
     clip.patcher = ModelPatcher(root, load_device=device, offload_device=device)

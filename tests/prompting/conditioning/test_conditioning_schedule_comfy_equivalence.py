@@ -64,7 +64,8 @@ def test_installed_comfy_preserves_strength_and_uuid_on_active_entry() -> None:
 
     assert admitted is not None
     assert admitted.uuid is entry["uuid"]
-    assert torch.equal(admitted.mult, torch.full((2, 4, 3, 3), 0.375))
+    multiplier = torch.as_tensor(admitted.mult).expand(2, 4, 3, 3)
+    assert torch.equal(multiplier, torch.full((2, 4, 3, 3), 0.375))
 
 
 def test_installed_comfy_returns_zero_for_branches_with_no_active_entry() -> None:

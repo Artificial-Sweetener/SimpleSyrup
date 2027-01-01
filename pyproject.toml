@@ -85,4 +85,5 @@ filterwarnings = [
     "error",
     "ignore:builtin type SwigPyPacked has no __module__ attribute:DeprecationWarning",
     "ignore:builtin type SwigPyObject has no __module__ attribute:DeprecationWarning",
+    "ignore:VideoStream.thread_type is deprecated:DeprecationWarning",
 ]

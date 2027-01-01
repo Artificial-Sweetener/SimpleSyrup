@@ -160,8 +160,9 @@ def run_prompt(prompt: dict[str, Any]) -> None:
             "ram_inactive": MORE_RAM_THAN_ANY_HOST_GB,
         },
     )
-    executor.execute(prompt, "prompt", {}, outputs)
-    assert executor.success, executor.status_messages
+    # Newer ComfyUI returns each run; older versions keep its result on the executor.
+    run: Any = executor.execute(prompt, "prompt", {}, outputs) or executor
+    assert run.success, run.status_messages
     assert executor.caches.outputs.full_evictions
 
 

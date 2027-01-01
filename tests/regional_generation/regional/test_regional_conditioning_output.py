@@ -97,10 +97,11 @@ def test_combiner_matches_installed_comfy_entry_multipliers() -> None:
     assert first is not None and second is not None
     first_output = torch.tensor([[[2.0]]])
     second_output = torch.tensor([[[6.0]]])
-    expected = (
-        first_output * first.mult.flatten()[0]
-        + second_output * second.mult.flatten()[0]
-    ) / (1e-37 + first.mult.flatten()[0] + second.mult.flatten()[0])
+    first_multiplier = torch.as_tensor(first.mult).flatten()[0]
+    second_multiplier = torch.as_tensor(second.mult).flatten()[0]
+    expected = (first_output * first_multiplier + second_output * second_multiplier) / (
+        1e-37 + first_multiplier + second_multiplier
+    )
 
     observed = REGIONAL_CONDITIONING_OUTPUT_COMBINER.combine(
         (first_output, second_output),
