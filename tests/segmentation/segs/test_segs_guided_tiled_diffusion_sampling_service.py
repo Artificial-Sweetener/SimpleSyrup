@@ -31,7 +31,7 @@ def test_segs_service_builds_and_forwards_a_guided_plan() -> None:
         return {"samples": kwargs["latent_image"]["samples"]}
 
     result = SEGSGuidedTiledDiffusionSamplingService().sample(
-        **(_service_kwargs(item_sampler=item_sampler) | {"segs": _segs(4, 4)})
+        **_service_kwargs(item_sampler=item_sampler, segs=_segs(4, 4))
     )
 
     assert result["samples"].shape == (1, 4, 4, 4)
@@ -65,14 +65,12 @@ def test_segs_service_selects_conditioning_for_each_latent_item() -> None:
         "downscale_ratio_spacial": 2,
     }
     result = SEGSGuidedTiledDiffusionSamplingService().sample(
-        **(
-            _service_kwargs(item_sampler=item_sampler)
-            | {
-                "positive": ConditioningBatch(("positive-0", "positive-1")),
-                "negative": ConditioningBatch(("negative-last",)),
-                "latent_image": latent,
-                "segs": _segs(4, 4),
-            }
+        **_service_kwargs(
+            item_sampler=item_sampler,
+            positive=ConditioningBatch(("positive-0", "positive-1")),
+            negative=ConditioningBatch(("negative-last",)),
+            latent_image=latent,
+            segs=_segs(4, 4),
         )
     )
 
@@ -93,12 +91,10 @@ def test_segs_service_rejects_batch_alignment_mismatch() -> None:
 
     with pytest.raises(ValueError, match="one SEGS payload or one per latent"):
         SEGSGuidedTiledDiffusionSamplingService().sample(
-            **(
-                _service_kwargs(item_sampler=_unchanged_item_sampler)
-                | {
-                    "latent_image": {"samples": torch.zeros((3, 4, 4, 4))},
-                    "segs": (_segs(4, 4), _segs(4, 4)),
-                }
+            **_service_kwargs(
+                item_sampler=_unchanged_item_sampler,
+                latent_image={"samples": torch.zeros((3, 4, 4, 4))},
+                segs=(_segs(4, 4), _segs(4, 4)),
             )
         )
 
@@ -108,9 +104,10 @@ def test_segs_service_rejects_non_tensor_latent_samples() -> None:
 
     with pytest.raises(TypeError, match="latent samples must be a torch.Tensor"):
         SEGSGuidedTiledDiffusionSamplingService().sample(
-            **(
-                _service_kwargs(item_sampler=_unchanged_item_sampler)
-                | {"latent_image": {"samples": object()}, "segs": _segs(4, 4)}
+            **_service_kwargs(
+                item_sampler=_unchanged_item_sampler,
+                latent_image={"samples": object()},
+                segs=_segs(4, 4),
             )
         )
 
@@ -126,7 +123,7 @@ def test_segs_service_rejects_non_tensor_sampler_output() -> None:
 
     with pytest.raises(TypeError, match="output samples must be a torch.Tensor"):
         SEGSGuidedTiledDiffusionSamplingService().sample(
-            **(_service_kwargs(item_sampler=invalid_output) | {"segs": _segs(4, 4)})
+            **_service_kwargs(item_sampler=invalid_output, segs=_segs(4, 4))
         )
 
 
@@ -136,7 +133,7 @@ def _unchanged_item_sampler(**kwargs: Any) -> dict[str, Any]:
     return {"samples": kwargs["latent_image"]["samples"]}
 
 
-def _service_kwargs(*, item_sampler: Any) -> dict[str, Any]:
+def _service_kwargs(*, item_sampler: Any, **overrides: Any) -> dict[str, Any]:
     """Return a complete SEGS-guided sampling request."""
 
     return {
@@ -160,6 +157,7 @@ def _service_kwargs(*, item_sampler: Any) -> dict[str, Any]:
         "preview_context": None,
         "differential_diffusion": False,
         "capability_admission": EMPTY_REGIONAL_CAPABILITY_ADMISSION,
+        **overrides,
     }
 
 

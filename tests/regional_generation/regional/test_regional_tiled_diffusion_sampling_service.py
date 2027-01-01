@@ -58,12 +58,10 @@ def test_regional_service_reuses_one_segs_payload_across_latent_batch() -> None:
         return {"samples": kwargs["latent_image"]["samples"]}
 
     RegionalTiledDiffusionSamplingService().sample(
-        **(
-            _service_kwargs(item_sampler=item_sampler)
-            | {
-                "latent_image": {"samples": torch.zeros((2, 4, 4, 4))},
-                "segs": _segs(4, 4),
-            }
+        **_service_kwargs(
+            item_sampler=item_sampler,
+            latent_image={"samples": torch.zeros((2, 4, 4, 4))},
+            segs=_segs(4, 4),
         )
     )
 
@@ -76,12 +74,10 @@ def test_regional_service_rejects_segs_batch_alignment_mismatch() -> None:
 
     with pytest.raises(ValueError, match="one SEGS payload or one per latent"):
         RegionalTiledDiffusionSamplingService().sample(
-            **(
-                _service_kwargs(item_sampler=_unchanged_item_sampler)
-                | {
-                    "latent_image": {"samples": torch.zeros((3, 4, 4, 4))},
-                    "segs": (_segs(4, 4), _segs(4, 4)),
-                }
+            **_service_kwargs(
+                item_sampler=_unchanged_item_sampler,
+                latent_image={"samples": torch.zeros((3, 4, 4, 4))},
+                segs=(_segs(4, 4), _segs(4, 4)),
             )
         )
 
@@ -91,9 +87,9 @@ def test_regional_service_rejects_malformed_input_and_output() -> None:
 
     with pytest.raises(TypeError, match="latent samples must be a torch.Tensor"):
         RegionalTiledDiffusionSamplingService().sample(
-            **(
-                _service_kwargs(item_sampler=_unchanged_item_sampler)
-                | {"latent_image": {"samples": object()}}
+            **_service_kwargs(
+                item_sampler=_unchanged_item_sampler,
+                latent_image={"samples": object()},
             )
         )
 
@@ -115,7 +111,7 @@ def _unchanged_item_sampler(**kwargs: Any) -> dict[str, Any]:
     return {"samples": kwargs["latent_image"]["samples"]}
 
 
-def _service_kwargs(*, item_sampler: Any) -> dict[str, Any]:
+def _service_kwargs(*, item_sampler: Any, **overrides: Any) -> dict[str, Any]:
     """Return a complete regional sampling request."""
 
     masks = torch.zeros((2, 4, 4))
@@ -143,6 +139,7 @@ def _service_kwargs(*, item_sampler: Any) -> dict[str, Any]:
         "preview_context": None,
         "differential_diffusion": False,
         "capability_admission": _full_context_admission(),
+        **overrides,
     }
 
 

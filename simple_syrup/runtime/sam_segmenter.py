@@ -251,4 +251,5 @@ def _tensor_to_rgb_array(image: torch.Tensor) -> NDArray[np.uint8]:
         array = np.repeat(array, 3, axis=-1)
     if array.shape[-1] == 4:
         array = array[..., :3]
-    return (array * 255.0).round().astype(np.uint8)
+    pixels: NDArray[np.uint8] = (array * 255.0).round().astype(np.uint8)
+    return pixels

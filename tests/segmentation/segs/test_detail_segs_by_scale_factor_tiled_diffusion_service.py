@@ -56,15 +56,12 @@ def test_multidiffusion_mode_routes_tile_controls() -> None:
         "vae",
         "positive",
         "negative",
-        **(
-            _settings()
-            | {
-                "diffusion_mode": "multidiffusion",
-                "latent_tile_width": 64,
-                "latent_tile_height": 80,
-                "latent_tile_overlap": 12,
-                "latent_tile_batch_size": 3,
-            }
+        **_settings(
+            diffusion_mode="multidiffusion",
+            latent_tile_width=64,
+            latent_tile_height=80,
+            latent_tile_overlap=12,
+            latent_tile_batch_size=3,
         ),
     )
 
@@ -89,7 +86,7 @@ def test_mixture_mode_routes_to_tiled_sampler() -> None:
         "vae",
         "positive",
         "negative",
-        **(_settings() | {"diffusion_mode": "mixture_of_diffusers"}),
+        **_settings(diffusion_mode="mixture_of_diffusers"),
     )
 
     assert sampler.sample_calls[0]["diffusion_mode"] == "mixture_of_diffusers"
@@ -109,7 +106,7 @@ def test_invalid_diffusion_mode_fails_before_encode() -> None:
             "vae",
             "positive",
             "negative",
-            **(_settings() | {"diffusion_mode": "full_latent"}),
+            **_settings(diffusion_mode="full_latent"),
         )
 
     assert sampler.encoded_shapes == []
@@ -129,7 +126,7 @@ def test_upscale_and_downscale_routing_is_preserved() -> None:
         "vae",
         "positive",
         "negative",
-        **(_settings() | {"upscale_method": "area"}),
+        **_settings(upscale_method="area"),
     )
 
     assert image_resizer.upscale_calls == [((1, 4, 4, 3), 8, 8, "area")]
@@ -177,7 +174,7 @@ def test_tiled_paste_mask_uses_gaussian_feathered_crop_mask() -> None:
         "vae",
         [],
         [],
-        **(_settings() | {"scale_factor": 1.0, "feather": 1}),
+        **_settings(scale_factor=1.0, feather=1),
     )
 
     crop = result.image[:, 2:6, 2:6, 0]
@@ -201,7 +198,7 @@ def test_tiled_noise_mask_feather_keeps_sampled_crop_geometry() -> None:
         "vae",
         [],
         [],
-        **(_settings() | {"noise_mask_feather": 1}),
+        **_settings(noise_mask_feather=1),
     )
 
     noise_mask = sampler.sample_calls[0]["latent_image"]["noise_mask"]
@@ -225,7 +222,7 @@ def test_tiled_noise_mask_feather_requests_single_clone_differential_diffusion()
         "vae",
         [],
         [],
-        **(_settings() | {"noise_mask": True, "noise_mask_feather": 2}),
+        **_settings(noise_mask=True, noise_mask_feather=2),
     )
 
     assert sampler.patch_count == 0
@@ -399,7 +396,7 @@ def _image() -> torch.Tensor:
     return torch.zeros((1, 8, 8, 3), dtype=torch.float32)
 
 
-def _settings() -> dict[str, Any]:
+def _settings(**overrides: Any) -> dict[str, Any]:
     """Return valid tiled detailer settings for service tests."""
 
     return {
@@ -422,4 +419,5 @@ def _settings() -> dict[str, Any]:
         "latent_tile_height": 128,
         "latent_tile_overlap": 16,
         "latent_tile_batch_size": 4,
+        **overrides,
     }

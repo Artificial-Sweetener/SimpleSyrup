@@ -136,7 +136,8 @@ def _tensor_to_rgb_array(image: torch.Tensor) -> np.ndarray[Any, Any]:
         raise ValueError(
             "SAM automatic segmentation requires at least one image channel."
         )
-    return (sample * 255.0).round().astype(np.uint8)
+    pixels: np.ndarray[Any, Any] = (sample * 255.0).round().astype(np.uint8)
+    return pixels
 
 
 def _is_fast_sam(container: object, model: object) -> bool:

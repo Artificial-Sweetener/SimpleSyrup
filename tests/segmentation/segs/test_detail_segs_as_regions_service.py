@@ -129,7 +129,7 @@ def test_decoded_output_is_composited_only_inside_union_mask() -> None:
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"feather": 0}),
+        **_settings(feather=0),
     )
 
     assert torch.all(result.image[:, :4, :4, :] == 1.0)
@@ -151,7 +151,7 @@ def test_regional_composite_uses_gaussian_feathered_union_mask() -> None:
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"feather": 1}),
+        **_settings(feather=1),
     )
 
     assert float(result.image[0, 1, 1, 0]) > float(result.image[0, 3, 2, 0])
@@ -175,7 +175,7 @@ def test_scale_factor_resizes_working_canvas_and_preserves_outside_mask() -> Non
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"scale_factor": 2.0, "upscale_method": "bicubic"}),
+        **_settings(scale_factor=2.0, upscale_method="bicubic"),
     )
 
     assert sampler.encoded_shapes == [(1, 16, 16, 3)]
@@ -225,7 +225,7 @@ def test_scale_factor_at_or_below_one_samples_original_size() -> None:
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"scale_factor": 0.5}),
+        **_settings(scale_factor=0.5),
     )
 
     assert sampler.encoded_shapes == [(1, 8, 8, 3)]
@@ -248,7 +248,7 @@ def test_invalid_scale_factor_fails_before_encode() -> None:
             "global positive",
             "negative",
             ConditioningBatch(("regional positive",)),
-            **(_settings() | {"scale_factor": 0.0}),
+            **_settings(scale_factor=0.0),
         )
 
     assert sampler.encoded_shapes == []
@@ -289,7 +289,7 @@ def test_noise_mask_false_omits_latent_mask_but_composites_pixels() -> None:
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"noise_mask": False, "feather": 0}),
+        **_settings(noise_mask=False, feather=0),
     )
 
     assert "noise_mask" not in sampler.sample_calls[0]["latent_image"]
@@ -311,7 +311,7 @@ def test_noise_mask_feather_requests_single_clone_differential_diffusion() -> No
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"noise_mask": True, "noise_mask_feather": 2}),
+        **_settings(noise_mask=True, noise_mask_feather=2),
     )
 
     assert sampler.patch_count == 0
@@ -333,18 +333,15 @@ def test_encode_decode_and_sampler_controls_are_forwarded() -> None:
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(
-            _settings()
-            | {
-                "tiled_encode": True,
-                "tiled_decode": True,
-                "seed": 999,
-                "steps": 12,
-                "cfg": 6.5,
-                "sampler_name": "dpmpp_2m",
-                "scheduler": "sgm_uniform",
-                "denoise": 0.35,
-            }
+        **_settings(
+            tiled_encode=True,
+            tiled_decode=True,
+            seed=999,
+            steps=12,
+            cfg=6.5,
+            sampler_name="dpmpp_2m",
+            scheduler="sgm_uniform",
+            denoise=0.35,
         ),
     )
 
@@ -374,7 +371,7 @@ def test_global_prompt_weight_is_forwarded_to_runtime() -> None:
         "global positive",
         "negative",
         ConditioningBatch(("regional positive",)),
-        **(_settings() | {"global_prompt_weight": 0.6}),
+        **_settings(global_prompt_weight=0.6),
     )
 
     assert sampler.sample_calls[0]["global_prompt_weight"] == 0.6
@@ -395,7 +392,7 @@ def test_global_prompt_weight_out_of_range_fails_before_encode() -> None:
             "global positive",
             "negative",
             ConditioningBatch(("regional positive",)),
-            **(_settings() | {"global_prompt_weight": 1.25}),
+            **_settings(global_prompt_weight=1.25),
         )
 
     assert sampler.encoded_shapes == []
@@ -602,7 +599,7 @@ def _image() -> torch.Tensor:
     return torch.zeros((1, 8, 8, 3), dtype=torch.float32)
 
 
-def _settings() -> dict[str, Any]:
+def _settings(**overrides: Any) -> dict[str, Any]:
     """Return valid regional detailer settings for service tests."""
 
     return {
@@ -620,4 +617,5 @@ def _settings() -> dict[str, Any]:
         "global_prompt_weight": 0.25,
         "scale_factor": 1.0,
         "upscale_method": "lanczos",
+        **overrides,
     }

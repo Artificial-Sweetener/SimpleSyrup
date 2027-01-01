@@ -67,20 +67,17 @@ def test_routing_service_prefers_active_regional_sampling(
     masks[1, :, 2:] = 1.0
 
     result = TiledDiffusionSamplingService().sample(
-        **(
-            _sample_kwargs()
-            | {
-                "positive": ConditioningBatch(
-                    (
-                        _conditioning("global"),
-                        _conditioning("left"),
-                        _conditioning("right"),
-                    )
-                ),
-                "negative": _conditioning("negative"),
-                "region_masks": masks,
-                "segs": object(),
-            }
+        **_sample_kwargs(
+            positive=ConditioningBatch(
+                (
+                    _conditioning("global"),
+                    _conditioning("left"),
+                    _conditioning("right"),
+                )
+            ),
+            negative=_conditioning("negative"),
+            region_masks=masks,
+            segs=object(),
         )
     )
 
@@ -134,13 +131,7 @@ def test_routing_service_prefers_segs_over_conditioning_batch(
     segs = object()
 
     result = TiledDiffusionSamplingService().sample(
-        **(
-            _sample_kwargs()
-            | {
-                "positive": ConditioningBatch(("positive",)),
-                "segs": segs,
-            }
-        )
+        **_sample_kwargs(positive=ConditioningBatch(("positive",)), segs=segs)
     )
 
     assert result is output
@@ -173,9 +164,7 @@ def test_routing_service_delegates_conditioning_batch(
     )
     positive = ConditioningBatch(("positive",))
 
-    result = TiledDiffusionSamplingService().sample(
-        **(_sample_kwargs() | {"positive": positive})
-    )
+    result = TiledDiffusionSamplingService().sample(**_sample_kwargs(positive=positive))
 
     assert result is output
     assert len(calls) == 1
@@ -205,7 +194,7 @@ def test_routing_service_sends_ordinary_request_to_item_sampler(
         "item_sampling_service_class",
         ItemService,
     )
-    kwargs = _sample_kwargs() | {"region_masks": object()}
+    kwargs = _sample_kwargs(region_masks=object())
 
     result = TiledDiffusionSamplingService().sample(**kwargs)
 
@@ -250,11 +239,11 @@ def test_invalid_mode_fails_before_route_preparation(
 
     with pytest.raises(ValueError, match="diffusion_mode"):
         TiledDiffusionSamplingService().sample(
-            **(_sample_kwargs() | {"diffusion_mode": "full_latent"})
+            **_sample_kwargs(diffusion_mode="full_latent")
         )
 
 
-def _sample_kwargs() -> dict[str, Any]:
+def _sample_kwargs(**overrides: Any) -> dict[str, Any]:
     """Return a complete top-level tiled diffusion request."""
 
     return {
@@ -280,6 +269,7 @@ def _sample_kwargs() -> dict[str, Any]:
         "region_masks": None,
         "regional_prompt_weight": 0.5,
         "region_mask_feather": 0,
+        **overrides,
     }
 
 

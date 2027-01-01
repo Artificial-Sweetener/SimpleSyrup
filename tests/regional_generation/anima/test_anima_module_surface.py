@@ -32,7 +32,7 @@ from .support.anima_module_surface_fixtures import (
 )
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def installed_anima() -> nn.Module:
     """Build the real installed Anima graph with allocation-free meta weights."""
 

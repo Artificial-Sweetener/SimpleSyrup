@@ -1,6 +1,6 @@
 schema_version = 1
 review_by = 2027-03-31
-fingerprint = "sha256:3583e79909094a79e0dd9bd7e93b9c37db4804876cb0bfb9f84e007ffcb34055"
+fingerprint = "sha256:f72dc3445362d5ad7a70c2c92228087c00a1e5f6cc443ac0fa7abe834a75ea82"
 
 cohesive_paths = [
   "simple_syrup/masking/prompt_segs_with_sam_service.py",

@@ -121,16 +121,13 @@ def test_item_service_forwards_differential_diffusion(
         record,
     )
     TiledDiffusionItemSamplingService().sample(
-        **(
-            _item_kwargs(diffusion_mode="multidiffusion")
-            | {"differential_diffusion": True}
-        )
+        **_item_kwargs(diffusion_mode="multidiffusion", differential_diffusion=True)
     )
 
     assert calls["differential_diffusion"] is True
 
 
-def _item_kwargs(*, diffusion_mode: str) -> dict[str, Any]:
+def _item_kwargs(*, diffusion_mode: str, **overrides: Any) -> dict[str, Any]:
     """Return a complete one-item runtime request."""
 
     return {
@@ -153,4 +150,5 @@ def _item_kwargs(*, diffusion_mode: str) -> dict[str, Any]:
         "differential_diffusion": False,
         "capability_admission": EMPTY_REGIONAL_CAPABILITY_ADMISSION,
         "tiled_plan": None,
+        **overrides,
     }

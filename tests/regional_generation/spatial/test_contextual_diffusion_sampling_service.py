@@ -129,16 +129,15 @@ def test_service_composes_explicit_regional_planning_masks_with_segs(
     masks[1, :, 40:] = 1.0
 
     ContextualDiffusionSamplingService().sample(
-        **(
-            _sample_kwargs(latent=latent, segs=_segs(512, 768))
-            | {
-                "positive": "base-positive",
-                "negative": "base-negative",
-                "planning_region_masks": masks,
-                "feature_request": RegionalFeatureRequest(
-                    frozenset({RegionalFeature.ATTENTION_COUPLING})
-                ),
-            }
+        **_sample_kwargs(
+            latent=latent,
+            segs=_segs(512, 768),
+            positive="base-positive",
+            negative="base-negative",
+            planning_region_masks=masks,
+            feature_request=RegionalFeatureRequest(
+                frozenset({RegionalFeature.ATTENTION_COUPLING})
+            ),
         )
     )
 
@@ -157,19 +156,15 @@ def test_service_rejects_explicit_and_legacy_regional_planning_masks() -> None:
     masks = torch.ones((1, 64, 96))
     with pytest.raises(ValueError, match="cannot combine explicit planning masks"):
         ContextualDiffusionSamplingService().sample(
-            **(
-                _sample_kwargs(
-                    latent={"samples": torch.zeros((1, 4, 64, 96))},
-                    segs=None,
-                )
-                | {
-                    "positive": ConditioningBatch(
-                        (_conditioning("global"), _conditioning("region"))
-                    ),
-                    "negative": _conditioning("negative"),
-                    "region_masks": masks,
-                    "planning_region_masks": masks,
-                }
+            **_sample_kwargs(
+                latent={"samples": torch.zeros((1, 4, 64, 96))},
+                segs=None,
+                positive=ConditioningBatch(
+                    (_conditioning("global"), _conditioning("region"))
+                ),
+                negative=_conditioning("negative"),
+                region_masks=masks,
+                planning_region_masks=masks,
             )
         )
 
@@ -231,12 +226,11 @@ def test_service_selects_conditioning_batch_per_latent_with_shared_segs(
     latent = {"samples": torch.zeros((2, 4, 64, 96))}
 
     ContextualDiffusionSamplingService().sample(
-        **(
-            _sample_kwargs(latent=latent, segs=_segs(512, 768))
-            | {
-                "positive": ConditioningBatch(("positive-0", "positive-1")),
-                "negative": ConditioningBatch(("negative-0", "negative-1")),
-            }
+        **_sample_kwargs(
+            latent=latent,
+            segs=_segs(512, 768),
+            positive=ConditioningBatch(("positive-0", "positive-1")),
+            negative=ConditioningBatch(("negative-0", "negative-1")),
         )
     )
 
@@ -270,25 +264,21 @@ def test_service_applies_regional_conditioning_to_contextual_runtime(
     masks[1, :, 48:] = 1.0
 
     ContextualDiffusionSamplingService().sample(
-        **(
-            _sample_kwargs(
-                latent={
-                    "samples": torch.zeros((1, 4, 64, 96)),
-                    "downscale_ratio_spacial": 8,
-                },
-                segs=None,
-            )
-            | {
-                "positive": ConditioningBatch(
-                    (
-                        _conditioning("global"),
-                        _conditioning("left"),
-                        _conditioning("right"),
-                    )
-                ),
-                "negative": _conditioning("negative"),
-                "region_masks": masks,
-            }
+        **_sample_kwargs(
+            latent={
+                "samples": torch.zeros((1, 4, 64, 96)),
+                "downscale_ratio_spacial": 8,
+            },
+            segs=None,
+            positive=ConditioningBatch(
+                (
+                    _conditioning("global"),
+                    _conditioning("left"),
+                    _conditioning("right"),
+                )
+            ),
+            negative=_conditioning("negative"),
+            region_masks=masks,
         )
     )
 
@@ -320,15 +310,13 @@ def test_service_rejects_invalid_controls_before_runtime(
 
     with pytest.raises(ValueError, match="latent_context_overlap"):
         ContextualDiffusionSamplingService().sample(
-            **(
-                _sample_kwargs(
-                    latent={
-                        "samples": torch.zeros((1, 4, 64, 96)),
-                        "downscale_ratio_spacial": 8,
-                    },
-                    segs=None,
-                )
-                | {"latent_context_overlap": 64}
+            **_sample_kwargs(
+                latent={
+                    "samples": torch.zeros((1, 4, 64, 96)),
+                    "downscale_ratio_spacial": 8,
+                },
+                segs=None,
+                latent_context_overlap=64,
             )
         )
 
@@ -346,17 +334,17 @@ def test_service_rejects_unknown_diffusion_mode_before_runtime(
 
     with pytest.raises(ValueError, match="diffusion_mode must be one of"):
         ContextualDiffusionSamplingService().sample(
-            **(
-                _sample_kwargs(
-                    latent={"samples": torch.zeros((1, 4, 64, 96))},
-                    segs=None,
-                )
-                | {"diffusion_mode": "unknown"}
+            **_sample_kwargs(
+                latent={"samples": torch.zeros((1, 4, 64, 96))},
+                segs=None,
+                diffusion_mode="unknown",
             )
         )
 
 
-def _sample_kwargs(*, latent: dict[str, Any], segs: object | None) -> dict[str, Any]:
+def _sample_kwargs(
+    *, latent: dict[str, Any], segs: object | None, **overrides: Any
+) -> dict[str, Any]:
     """Return one valid service request."""
 
     return {
@@ -378,6 +366,7 @@ def _sample_kwargs(*, latent: dict[str, Any], segs: object | None) -> dict[str, 
         "global_steps": 1,
         "global_decay": 0.5,
         "segs": segs,
+        **overrides,
     }
 
 

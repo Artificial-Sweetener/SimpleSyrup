@@ -233,16 +233,15 @@ def test_scale_factor_controls_target_crop_size() -> None:
 
     sampler = _FakeSampler()
     segment = _segment(CropRegion(0, 0, 8, 4), BoundingBox(2, 1, 4, 3))
-    service = _service(sampler)
 
-    service.detail(
+    _service(sampler).detail(
         _image(),
         _segs(segment),
         object(),
         object(),
         [],
         [],
-        **(_settings() | {"scale_factor": 2.0, "clamp_size": 0}),
+        **_settings(scale_factor=2.0, clamp_size=0),
     )
 
     assert sampler.encoded_shapes == [(1, 8, 16, 3)]
@@ -262,7 +261,7 @@ def test_selected_upscale_method_resizes_crop_up() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"upscale_method": "bicubic"}),
+        **_settings(upscale_method="bicubic"),
     )
 
     assert image_resizer.upscale_calls == [((1, 4, 4, 3), 8, 8, "bicubic")]
@@ -296,7 +295,7 @@ def test_positive_clamp_limits_target_crop_size() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"scale_factor": 4.0, "clamp_size": 12}),
+        **_settings(scale_factor=4.0, clamp_size=12),
     )
 
     assert sampler.encoded_shapes == [(1, 6, 12, 3)]
@@ -315,7 +314,7 @@ def test_unscaled_crops_are_always_sampled() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"scale_factor": 1.0}),
+        **_settings(scale_factor=1.0),
     )
 
     assert len(sampler.sample_calls) == 1
@@ -335,7 +334,7 @@ def test_downscale_factors_sample_at_original_crop_size() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"scale_factor": 0.5}),
+        **_settings(scale_factor=0.5),
     )
 
     assert len(sampler.sample_calls) == 1
@@ -368,7 +367,7 @@ def test_noise_mask_false_samples_without_latent_mask() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"noise_mask": False}),
+        **_settings(noise_mask=False),
     )
 
     assert sampler.sample_calls[0].noise_mask_shape is None
@@ -410,7 +409,7 @@ def test_paste_mask_uses_gaussian_feathered_crop_mask() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"scale_factor": 1.0, "feather": 1}),
+        **_settings(scale_factor=1.0, feather=1),
     )
 
     crop = result.image[:, 2:6, 2:6, 0]
@@ -434,7 +433,7 @@ def test_noise_mask_feather_is_applied_before_latent_resize() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"noise_mask_feather": 1}),
+        **_settings(noise_mask_feather=1),
     )
 
     noise_mask = sampler.sample_calls[0].noise_mask
@@ -457,7 +456,7 @@ def test_noise_mask_feather_applies_model_patch() -> None:
         object(),
         [],
         [],
-        **(_settings() | {"noise_mask_feather": 2}),
+        **_settings(noise_mask_feather=2),
     )
 
     assert sampler.patch_count == 1
@@ -667,7 +666,7 @@ def _image() -> torch.Tensor:
     return torch.zeros((1, 8, 8, 3), dtype=torch.float32)
 
 
-def _settings() -> dict[str, Any]:
+def _settings(**overrides: Any) -> dict[str, Any]:
     """Return valid detailer settings for service tests."""
 
     return {
@@ -685,4 +684,5 @@ def _settings() -> dict[str, Any]:
         "noise_mask_feather": 0,
         "tiled_encode": False,
         "tiled_decode": False,
+        **overrides,
     }

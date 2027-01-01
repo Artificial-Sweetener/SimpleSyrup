@@ -36,18 +36,16 @@ def test_batch_service_selects_conditioning_and_slices_latent_metadata() -> None
 
     noise_mask = torch.ones((2, 1, 4, 4))
     result = TiledDiffusionConditioningBatchService().sample(
-        **(
-            _service_kwargs(route=route)
-            | {
-                "positive": ConditioningBatch(("positive-0", "positive-1")),
-                "negative": ConditioningBatch(("negative-last",)),
-                "latent_image": {
-                    "samples": torch.zeros((2, 4, 4, 4)),
-                    "batch_index": [7, 11],
-                    "noise_mask": noise_mask,
-                    "downscale_ratio_spacial": 2,
-                },
-            }
+        **_service_kwargs(
+            route=route,
+            positive=ConditioningBatch(("positive-0", "positive-1")),
+            negative=ConditioningBatch(("negative-last",)),
+            latent_image={
+                "samples": torch.zeros((2, 4, 4, 4)),
+                "batch_index": [7, 11],
+                "noise_mask": noise_mask,
+                "downscale_ratio_spacial": 2,
+            },
         )
     )
 
@@ -98,9 +96,8 @@ def test_batch_service_rejects_non_tensor_latent_samples() -> None:
 
     with pytest.raises(TypeError, match="latent samples must be a torch.Tensor"):
         TiledDiffusionConditioningBatchService().sample(
-            **(
-                _service_kwargs(route=_unchanged_route)
-                | {"latent_image": {"samples": object()}}
+            **_service_kwargs(
+                route=_unchanged_route, latent_image={"samples": object()}
             )
         )
 
@@ -126,7 +123,7 @@ def _unchanged_route(**kwargs: Any) -> dict[str, Any]:
     return {"samples": kwargs["latent_image"]["samples"]}
 
 
-def _service_kwargs(*, route: Any) -> dict[str, Any]:
+def _service_kwargs(*, route: Any, **overrides: Any) -> dict[str, Any]:
     """Return a complete conditioning batch request."""
 
     return {
@@ -149,4 +146,5 @@ def _service_kwargs(*, route: Any) -> dict[str, Any]:
         "preview_context": None,
         "differential_diffusion": True,
         "capability_admission": EMPTY_REGIONAL_CAPABILITY_ADMISSION,
+        **overrides,
     }

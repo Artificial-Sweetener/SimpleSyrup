@@ -430,7 +430,7 @@ def test_patch_returns_one_output_for_one_unchanged_residual_path() -> None:
 
         counts["self"] += 1
         with activation_context.activate(_geometry(batch=1, height=1, width=1)):
-            cross_output = patch(x, base)
+            cross_output: torch.Tensor = patch(x, base)
         counts["residual"] += 1
         x = x + cross_output
         counts["mlp"] += 1
